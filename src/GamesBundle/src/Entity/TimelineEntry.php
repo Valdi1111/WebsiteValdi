@@ -6,6 +6,9 @@ use App\GamesBundle\Model\Timeline\TimelineItem;
 use App\GamesBundle\Model\Timeline\TimelineKind;
 use App\GamesBundle\Repository\TimelineEntryRepository;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\String\TruncateMode;
+
+use function Symfony\Component\String\u;
 
 /**
  * An event or a banner of a game, the same for every user. TimelineUpdater writes it from the readers of the providers.
@@ -15,6 +18,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity(repositoryClass: TimelineEntryRepository::class)]
 class TimelineEntry
 {
+    private const int DESCRIPTION_LENGTH = 500;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -51,6 +56,13 @@ class TimelineEntry
     #[ORM\Column(length: 500, nullable: true)]
     private ?string $imageUrl;
 
+    #[ORM\Column(length: self::DESCRIPTION_LENGTH, nullable: true)]
+    private ?string $description;
+
+    /** @var list<array{item_id: ?string, name: string}>|null */
+    #[ORM\Column(nullable: true)]
+    private ?array $featured;
+
     public function __construct(string $game, TimelineItem $item)
     {
         $this->game = $game;
@@ -67,10 +79,12 @@ class TimelineEntry
     {
         $this->name = mb_substr($item->name, 0, 255);
         $this->category = $item->category;
-        $this->label = $item->label;
+        $this->label = $item->label !== null ? mb_substr($item->label, 0, 100) : null;
         $this->start = $item->start;
         $this->end = $item->end;
         $this->imageUrl = $item->imageUrl;
+        $this->description = $item->description !== null ? (string) u($item->description)->truncate(self::DESCRIPTION_LENGTH, '…', TruncateMode::WordBefore) : null;
+        $this->featured = $item->featured ?: null;
     }
 
     public function getId(): ?int
@@ -126,5 +140,18 @@ class TimelineEntry
     public function getImageUrl(): ?string
     {
         return $this->imageUrl;
+    }
+
+    public function getDescription(): ?string
+    {
+        return $this->description;
+    }
+
+    /**
+     * @return list<array{item_id: ?string, name: string}>
+     */
+    public function getFeatured(): array
+    {
+        return $this->featured ?? [];
     }
 }

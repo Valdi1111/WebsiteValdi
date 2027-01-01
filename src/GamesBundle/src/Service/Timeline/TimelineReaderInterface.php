@@ -25,7 +25,8 @@ interface TimelineReaderInterface
     public function getGame(): string;
 
     /**
-     * @return list<TimelineKind> what the reader gives: the entries of another kind are not its own
+     * @return list<TimelineKind> what the reader gives: the entries of another kind are not its own. A reading can miss
+     *                            one of them, and its entries are then kept
      */
     public function getKinds(): array;
 

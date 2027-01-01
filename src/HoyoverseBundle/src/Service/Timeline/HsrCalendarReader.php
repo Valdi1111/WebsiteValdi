@@ -71,26 +71,49 @@ class HsrCalendarReader implements TimelineReaderInterface
                     start: TimelineDate::fromTimestamp($event['start_time']),
                     end: TimelineDate::fromTimestamp($event['end_time']),
                     imageUrl: is_string($event['image_url'] ?? null) && str_starts_with($event['image_url'], 'https://') ? $event['image_url'] : null,
+                    description: self::describe($event),
                 );
             }
         }
         foreach (self::rows($calendar['banners'] ?? null) as $banner) {
             foreach (self::FEATURED_FIELDS as $field => $category) {
-                $names = self::featuredNames($banner[$field] ?? null);
-                if ($names !== []) {
+                $featured = self::findFeatured($banner[$field] ?? null);
+                if ($featured !== []) {
                     $items[] = new TimelineItem(
                         kind: TimelineKind::Banner,
                         key: $category . ':' . $banner['id'],
-                        name: implode(', ', $names),
+                        name: implode(', ', array_column($featured, 'name')),
                         start: TimelineDate::fromTimestamp($banner['start_time']),
                         end: TimelineDate::fromTimestamp($banner['end_time']),
                         category: $category,
+                        featured: $featured,
                     );
                 }
             }
         }
 
         return $items;
+    }
+
+    /**
+     * The login events have only their rewards.
+     *
+     * @param array<string, mixed> $event
+     */
+    private static function describe(array $event): ?string
+    {
+        if (is_string($event['description'] ?? null) && trim($event['description']) !== '') {
+            return trim($event['description']);
+        }
+
+        $rewards = [];
+        foreach (is_array($event['rewards'] ?? null) ? $event['rewards'] : [] as $reward) {
+            if (is_string($reward['name'] ?? null)) {
+                $rewards[] = $reward['name'] . (($reward['amount'] ?? 0) > 0 ? ' x' . $reward['amount'] : '');
+            }
+        }
+
+        return $rewards !== [] ? 'Rewards: ' . implode(', ', $rewards) : null;
     }
 
     /**
@@ -107,17 +130,17 @@ class HsrCalendarReader implements TimelineReaderInterface
     }
 
     /**
-     * @return list<string>
+     * @return list<array{item_id: ?string, name: string}>
      */
-    private static function featuredNames(mixed $items): array
+    private static function findFeatured(mixed $items): array
     {
-        $names = [];
+        $featured = [];
         foreach (is_array($items) ? $items : [] as $item) {
             if (is_array($item) && (int) ($item['rarity'] ?? 0) === self::FEATURED_RARITY && is_string($item['name'] ?? null) && trim($item['name']) !== '') {
-                $names[] = trim($item['name']);
+                $featured[] = ['item_id' => is_int($item['id'] ?? null) ? (string) $item['id'] : null, 'name' => trim($item['name'])];
             }
         }
 
-        return $names;
+        return $featured;
     }
 }

@@ -9,6 +9,7 @@ use App\GamesBundle\Service\Status\GameProfileStatusCollector;
 use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
 use App\PerfectworldBundle\Model\Game\GameInterface;
 use App\PerfectworldBundle\Model\Game\HasPullTrackerInterface;
+use App\PerfectworldBundle\Service\Catalog\NteCatalog;
 use App\PerfectworldBundle\Status\PerfectworldProfileSettings;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
@@ -30,6 +31,7 @@ class PerfectworldGameProfileNormalizer extends AbstractGameProfileNormalizer
         NormalizerInterface&DenormalizerInterface $objectNormalizer,
         #[AutowireLocator(services: 'perfectworld.game.id', indexAttribute: 'key')]
         ServiceCollectionInterface $locatorByGameId,
+        private readonly NteCatalog $catalog,
         #[Autowire(lazy: true)]
         ?GameProfileStatusCollector $statusCollector = null,
     ) {
@@ -57,6 +59,8 @@ class PerfectworldGameProfileNormalizer extends AbstractGameProfileNormalizer
             $result['supports_pulls'] = $gameService instanceof HasPullTrackerInterface;
             $result['supports_manual_pulls'] = $gameService instanceof HasManualPullsInterface;
             $result['supports_pull_sync'] = false;
+            // The one that the player chose in the game, for the settings of the profile
+            $result['avatar_url'] = $this->catalog->findAvatarIconUrl($data->getAvatarId());
         }
 
         return $result;

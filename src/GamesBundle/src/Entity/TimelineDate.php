@@ -16,6 +16,8 @@ final readonly class TimelineDate
     /** No server is behind UTC by more: the last one where a local time comes */
     private const string LAST_SERVER = '-05:00';
 
+    private const string FIRST_SERVER = '+08:00';
+
     /**
      * @param \DateTimeImmutable $at     the digits of the time, tagged as UTC (WallClockDateTimeImmutableType)
      * @param ?int               $offset hours from UTC, null for the local time of the server
@@ -46,6 +48,22 @@ final readonly class TimelineDate
         $zone = $this->offset !== null ? new \DateTimeZone(sprintf('%+03d:00', $this->offset)) : $server;
 
         return new \DateTimeImmutable($this->at->format(WallClockDateTimeImmutableType::FORMAT), $zone);
+    }
+
+    public function addSeconds(int $seconds): self
+    {
+        return new self($this->at->modify(sprintf('%+d seconds', $seconds)), $this->offset);
+    }
+
+    /**
+     * The limit, when this date is before it on some servers and after it on others. "05:59 server time" on the day of an
+     * update, which is at 06:00 UTC+8 for everybody, is right only in Asia: on the other servers the game closes before.
+     */
+    public function cutAt(self $limit): self
+    {
+        $isAfter = fn (string $server): bool => $this->toInstant(new \DateTimeZone($server)) > $limit->toInstant(new \DateTimeZone($server));
+
+        return $isAfter(self::LAST_SERVER) && !$isAfter(self::FIRST_SERVER) ? $limit : $this;
     }
 
     /**

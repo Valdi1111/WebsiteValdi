@@ -2,7 +2,6 @@
 
 namespace App\Tests\GamesBundle\Service\Timeline;
 
-use App\GamesBundle\Service\Timeline\TimelineReaderInterface;
 use App\GamesBundle\Service\Timeline\TimelineUpdater;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -18,18 +17,19 @@ use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 class TimelineTasksTest extends KernelTestCase
 {
     /**
-     * @return iterable<string, array{string, list<string>}>
+     * @return iterable<string, array{string, array<string, list<string>>}> kinds of entries by game
      */
     public static function providers(): iterable
     {
-        yield 'HoYoverse' => ['hoyoverse', ['gi', 'hsr', 'zzz']];
-        yield 'Gryphline' => ['gryphline', ['ake']];
-        yield 'Kuro Games' => ['kurogames', ['ww']];
-        yield 'Perfect World' => ['perfectworld', ['nte']];
+        yield 'HoYoverse' => ['hoyoverse', ['gi' => ['banner', 'event'], 'hi3' => ['banner', 'event'], 'hsr' => ['banner', 'event'], 'tot' => ['banner', 'event'], 'zzz' => ['banner', 'event']]];
+        yield 'Gryphline' => ['gryphline', ['ake' => ['banner', 'event']]];
+        yield 'Kuro Games' => ['kurogames', ['ww' => ['banner', 'event']]];
+        yield 'Perfect World' => ['perfectworld', ['nte' => ['banner', 'event']]];
+        yield 'Elementa Games' => ['elementagames', ['sp' => ['banner', 'event']]];
     }
 
     /**
-     * @param list<string> $games
+     * @param array<string, list<string>> $games
      */
     #[DataProvider('providers')]
     public function testEachProviderReadsItsGamesAfterTheCatalogs(string $provider, array $games): void
@@ -38,16 +38,23 @@ class TimelineTasksTest extends KernelTestCase
         $this->assertSame('30 6 * * *', $container->getParameter($provider . '.task.timeline_update.cron'));
 
         $readers = new \ReflectionProperty(TimelineUpdater::class, 'readers')->getValue($container->get(TimelineUpdater::class));
-        $own = array_filter(iterator_to_array($readers, false), static fn (TimelineReaderInterface $reader): bool => $reader->getProvider() === $provider);
-        $slugs = array_values(array_unique(array_map(static fn (TimelineReaderInterface $reader): string => $reader->getGame(), $own)));
-        sort($slugs);
-        $this->assertSame($games, $slugs);
+        $kinds = [];
+        foreach ($readers as $reader) {
+            // Two readers of the same kind would remove the entries of each other
+            foreach ($reader->getProvider() === $provider ? $reader->getKinds() : [] as $kind) {
+                $kinds[$reader->getGame()][] = $kind->value;
+            }
+        }
+        array_walk($kinds, static fn (array &$values): bool => sort($values));
+        ksort($kinds);
+        $this->assertSame($games, $kinds);
     }
 
     #[TestWith(['hoyoverse'])]
     #[TestWith(['gryphline'])]
     #[TestWith(['kurogames'])]
     #[TestWith(['perfectworld'])]
+    #[TestWith(['elementagames'])]
     public function testTheTaskUpdatesItsProvider(string $provider): void
     {
         $container = static::getContainer();

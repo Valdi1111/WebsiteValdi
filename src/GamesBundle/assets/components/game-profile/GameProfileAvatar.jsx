@@ -1,3 +1,4 @@
+import versionedIcon from "@GamesBundle/components/game-profile/versionedIcon";
 import { Avatar } from "antd";
 import React, { useEffect, useState } from "react";
 
@@ -19,7 +20,7 @@ export default function GameProfileAvatar({ profile, size = 48, active }) {
             src={
                 profile.icon_url && !imgError ? (
                     <img
-                        src={profile.icon_url}
+                        src={versionedIcon(profile.icon_url)}
                         alt={profile.game_name}
                         referrerPolicy="no-referrer"
                         onError={() => setImgError(true)}

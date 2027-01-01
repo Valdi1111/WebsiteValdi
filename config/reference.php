@@ -465,6 +465,12 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
  *         },
+ *         timeline_update?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\ElementagamesBundle\\Message\\Batch\\TimelineUpdateMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *         },
  *     },
  * }
  * @psalm-type KurogamesConfig = array{

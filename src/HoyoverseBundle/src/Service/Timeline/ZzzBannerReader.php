@@ -11,7 +11,7 @@ class ZzzBannerReader extends AbstractCatalogBannerReader
 {
     public function __construct(ZzzCatalog $catalog)
     {
-        parent::__construct($catalog);
+        parent::__construct($catalog, true);
     }
 
     public function getGame(): string

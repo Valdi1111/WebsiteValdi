@@ -7,6 +7,7 @@ use App\GamesBundle\Entity\TimelineEntry;
 use App\GamesBundle\Model\Timeline\TimelineItem;
 use App\GamesBundle\Model\Timeline\TimelineKind;
 use App\GamesBundle\Repository\TimelineEntryRepository;
+use App\GryphlineBundle\Service\Catalog\AkeCatalog;
 use App\GryphlineBundle\Service\Catalog\AkeDataClient;
 use App\GryphlineBundle\Service\Timeline\AkeBannerReader;
 use App\GryphlineBundle\Service\Timeline\AkeEventReader;
@@ -14,6 +15,7 @@ use App\Tests\GryphlineBundle\Service\Catalog\AkeDataFixture;
 use App\Tests\GryphlineBundle\Service\Catalog\EndfieldIrminsulFixture;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 
 /**
@@ -43,7 +45,7 @@ class AkeTimelineReadersTest extends TestCase
      */
     private static function activity(int $type, string $timeId, int $textId, string $image = ''): array
     {
-        return ['type' => $type, 'timeId' => $timeId, 'name' => ['id' => $textId, 'text' => ''], 'tabImg' => $image];
+        return ['type' => $type, 'timeId' => $timeId, 'name' => ['id' => $textId, 'text' => ''], 'desc' => ['id' => -$textId, 'text' => ''], 'tabImg' => $image];
     }
 
     private static function fixture(): AkeDataFixture
@@ -69,7 +71,7 @@ class AkeTimelineReadersTest extends TestCase
                 'activity_contract' => self::activity(30, 'time_contract', 3),
                 'activity_trial' => self::activity(9, 'time_cardgame', 5),
             ],
-            self::TEXTS => ['4242' => "Lucky Carrot's Games of Wonder", '3' => '<b>Contingency Contract</b>', '5' => 'Combat Drills'],
+            self::TEXTS => ['4242' => "Lucky Carrot's Games of Wonder", '-4242' => "Step right up!\n<b>Win</b> prizes.", '3' => '<b>Contingency Contract</b>', '5' => 'Combat Drills'],
         ]);
     }
 
@@ -104,11 +106,12 @@ class AkeTimelineReadersTest extends TestCase
         ], self::ends($items));
         $this->assertStringEndsWith('/activity/activity_tab_bg_cardgame_1.png', (string) $items[0]->imageUrl);
         $this->assertNull($items[2]->imageUrl);
+        $this->assertSame(['Step right up! Win prizes.', 'Step right up! Win prizes.', null, null], array_column($items, 'description'));
     }
 
     public function testTheLargeTableOfTheNamesIsReadOnlyForANewEvent(): void
     {
-        $known = static fn (string $key, string $name): TimelineEntry => new TimelineEntry('ake', new TimelineItem(TimelineKind::Event, $key, $name, TimelineDate::fromTimestamp(0), TimelineDate::fromTimestamp(0)));
+        $known = static fn (string $key, string $name): TimelineEntry => new TimelineEntry('ake', new TimelineItem(TimelineKind::Event, $key, $name, TimelineDate::fromTimestamp(0), TimelineDate::fromTimestamp(0), description: 'About ' . $name));
 
         $fixture = self::fixture();
         $this->eventReader($fixture, $known('activity_cardgame_v1d7', 'Lucky Carrot'))->read();
@@ -118,6 +121,7 @@ class AkeTimelineReadersTest extends TestCase
         $items = $this->eventReader($fixture, $known('activity_cardgame_v1d7', 'Lucky Carrot'), $known('activity_contract', 'Contract'))->read();
         $this->assertNotContains(self::TEXTS, $fixture->requestedPaths);
         $this->assertSame(['Lucky Carrot', 'Lucky Carrot', 'Contract', 'Contract'], array_column($items, 'name'));
+        $this->assertSame('About Contract', $items[2]->description);
     }
 
     public function testBannersCloseAtTheTimeOfTheTablesWhenTheyHaveIt(): void
@@ -133,7 +137,13 @@ class AkeTimelineReadersTest extends TestCase
             ],
         ]);
 
-        $items = new AkeBannerReader(new AkeDataClient(self::fixture()->client()), $irminsul->irminsulClient(), EndfieldIrminsulFixture::normalizer(), new NullLogger())->read();
+        $catalog = new AkeCatalog(new ArrayAdapter());
+        $catalog->save(['version' => null, 'built_at' => null, 'pools' => [], 'items' => [
+            'chr_0018_rossi' => ['id' => 'chr_0018_rossi', 'name' => 'Rossi', 'rarity' => 6, 'type' => AkeCatalog::TYPE_CHAR],
+            'wpn_lupine' => ['id' => 'wpn_lupine', 'name' => 'Lupine Scarlet', 'rarity' => 6, 'type' => AkeCatalog::TYPE_WEAPON],
+        ]]);
+
+        $items = new AkeBannerReader(new AkeDataClient(self::fixture()->client()), $irminsul->irminsulClient(), EndfieldIrminsulFixture::normalizer(), new NullLogger(), $catalog)->read();
 
         $this->assertSame([
             ['Rossi', 'SEA', '2027-01-07T06:00:00+08:00'],
@@ -147,6 +157,9 @@ class AkeTimelineReadersTest extends TestCase
             ['Lupine Scarlet', 'US_EU', '2027-01-06T17:00:00-05:00'],
         ], self::ends($items));
         $this->assertSame('RE-Factor Headhunting', $items[0]->label);
+        $this->assertSame([['item_id' => 'chr_0018_rossi', 'name' => 'Rossi']], $items[0]->featured);
+        $this->assertSame([['item_id' => null, 'name' => 'Warfarin']], $items[1]->featured);
+        $this->assertSame([['item_id' => 'wpn_lupine', 'name' => 'Lupine Scarlet']], $items[5]->featured);
         // The opening of a version is the same instant for everybody, the other ones are not
         $start = static fn (TimelineItem $item): string => $item->start->toInstant(new \DateTimeZone('UTC'))->format(\DateTimeInterface::ATOM);
         $this->assertSame(['2026-12-16T12:00:00+08:00', '2027-01-07T11:00:00+08:00', '2026-12-16T12:00:00-05:00', '2027-01-07T11:00:00+08:00'], array_map($start, array_slice($items, 0, 4)));

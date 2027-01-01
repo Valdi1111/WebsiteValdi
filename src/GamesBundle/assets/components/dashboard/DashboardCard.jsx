@@ -2,6 +2,7 @@ import RelativeTime from "@CoreBundle/components/admin/RelativeTime";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import { attentionLevel, isUrgent } from "@GamesBundle/components/dashboard/dashboardAttention";
 import GameProfileAvatar from "@GamesBundle/components/game-profile/GameProfileAvatar";
+import settingsCardProps from "@GamesBundle/components/game-profile/settingsCardProps";
 import useGameProfileActions from "@GamesBundle/components/game-profile/useGameProfileActions";
 import { ReloadOutlined } from "@ant-design/icons";
 import { Alert, Button, Card, Flex, Skeleton, Tag, theme, Tooltip, Typography } from "antd";
@@ -51,7 +52,8 @@ function SectionRow({ section }) {
 }
 
 /**
- * One game profile on the dashboard: the sections of its live status, its account problems and the links to its pages.
+ * One game profile on the dashboard: the sections of its live status, its account problems and the links to its pages. A
+ * click on the card opens the settings.
  * The sections, their texts and what asks for attention come from the server, so the card has nothing about a game.
  *
  * @param {import("./useDashboard").DashboardEntry} entry
@@ -63,7 +65,7 @@ function SectionRow({ section }) {
 export default function DashboardCard({ entry: { account, profile }, status, onRefresh, onOpenStatus, onOpenSettings }) {
     const { token } = theme.useToken();
     const { basePath } = useGameProvider();
-    const actions = useGameProfileActions({ profile, account, onOpenStatus, onOpenSettings });
+    const actions = useGameProfileActions({ profile, account, onOpenStatus });
     const { loading = true, error = null, data = null } = status ?? {};
     const hasLiveData = profile.status_sections.length > 0;
     const level = attentionLevel(status);
@@ -72,6 +74,7 @@ export default function DashboardCard({ entry: { account, profile }, status, onR
 
     return <Card
         size="small"
+        {...settingsCardProps(profile, onOpenSettings)}
         actions={actions}
         style={{ height: "100%", display: "flex", flexDirection: "column", borderColor: accent, borderTopWidth: 4 }}
         styles={{ body: { flex: 1 } }}

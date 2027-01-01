@@ -7,7 +7,6 @@ use App\PerfectworldBundle\Entity\PerfectworldAccount;
 use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
 use App\PerfectworldBundle\Exception\PerfectworldAuthException;
 use App\PerfectworldBundle\Model\Sdk\PwRole;
-use App\PerfectworldBundle\Service\Catalog\NteCatalog;
 use App\PerfectworldBundle\Service\NevernessToEvernessService;
 use App\PerfectworldBundle\Service\PerfectworldProfileSyncService;
 use App\PerfectworldBundle\Service\PerfectworldSdkClient;
@@ -15,7 +14,6 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 
 // Collaborators are mocks shared by all tests; each test sets expectations only on what it checks
@@ -29,7 +27,6 @@ class PerfectworldProfileSyncServiceTest extends TestCase
         return new PerfectworldProfileSyncService(
             $entityManager,
             $sdk,
-            new NteCatalog(new ArrayAdapter()),
             new ServiceLocator([(string) NevernessToEvernessService::GAME_ID => static fn () => $game]),
         );
     }
@@ -67,6 +64,7 @@ class PerfectworldProfileSyncServiceTest extends TestCase
         $this->assertSame('Europe', $profile->getRegionName());
         $this->assertSame('Etc/GMT-1', $profile->getParsedTimezone());
         $this->assertSame('Fashion_1042_1', $profile->getAvatarId());
+        $this->assertSame(NevernessToEvernessService::GAME_ICON, $profile->getIconUrl());
         $this->assertSame('2026-04-29 10:33:00', $profile->getFirstLoginAt()?->format('Y-m-d H:i:s'));
         $this->assertFalse($account->isTokenInvalid());
         $this->assertNotNull($account->getLastSyncedAt());

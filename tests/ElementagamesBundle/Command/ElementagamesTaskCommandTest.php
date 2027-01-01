@@ -48,7 +48,7 @@ class ElementagamesTaskCommandTest extends KernelTestCase
         $tasks = static::getContainer()->getParameter('elementagames.tasks');
 
         self::assertIsArray($tasks);
-        self::assertSame(['session_keep_alive', 'catalog_update', 'pulls_reminder'], array_keys($tasks));
+        self::assertSame(['session_keep_alive', 'catalog_update', 'timeline_update', 'pulls_reminder'], array_keys($tasks));
         self::assertSame(SessionKeepAliveMessage::class, $tasks['session_keep_alive']['message_class']);
         self::assertTrue($tasks['session_keep_alive']['enabled']);
         self::assertFalse($tasks['session_keep_alive']['regional']);

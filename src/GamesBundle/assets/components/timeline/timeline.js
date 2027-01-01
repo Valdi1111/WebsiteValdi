@@ -14,13 +14,13 @@ const FUTURE_DAYS = 45;
 /**
  * An event or a banner, as GET /api/timeline gives it.
  *
- * @typedef {{ id: number, kind: "event"|"banner", category: "character"|"weapon"|null, name: string, label: string|null, start_at: string, end_at: string, image_url: string|null }} TimelineEntry
+ * @typedef {{ id: number, kind: "event"|"banner", category: "character"|"weapon"|null, name: string, label: string|null, start_at: string, end_at: string, image_url: string|null, description: string|null, featured: { name: string, icon_url: string|null, preview_url: string|null }[] }} TimelineEntry
  */
 
 /**
- * The entries of a game on a server.
+ * The entries of a game on a server, for one or more profiles ("hoyoverse:12").
  *
- * @typedef {{ key: string, game: string, name: string, region: string|null, icon_url: string|null, entries: TimelineEntry[] }} GameTimeline
+ * @typedef {{ key: string, profiles: string[], game: string, name: string, region: string|null, icon_url: string|null, entries: TimelineEntry[] }} GameTimeline
  */
 
 export const KINDS = { event: "Events", banner: "Banners" };
@@ -65,6 +65,19 @@ export function stateOf({ start_at: startAt, end_at: endAt }, now) {
  */
 export function titleOf({ game, name, region }, timelines) {
     return timelines.filter((other) => other.game === game).length > 1 ? `${name} · ${region}` : name;
+}
+
+/**
+ * The timeline to show: the one that the address names, by its key or by a profile, or the first one.
+ *
+ * @param {GameTimeline[]} timelines
+ * @param {string} hash of the address ("#gi:+01:00:EU", "#hoyoverse:12")
+ * @returns {GameTimeline|undefined}
+ */
+export function findTimeline(timelines, hash) {
+    const name = decodeURIComponent(hash.slice(1));
+
+    return timelines.find(({ key, profiles }) => key === name || profiles.includes(name)) ?? timelines[0];
 }
 
 /**

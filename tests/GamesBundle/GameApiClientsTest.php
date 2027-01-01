@@ -3,6 +3,7 @@
 namespace App\Tests\GamesBundle;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -19,7 +20,7 @@ class GameApiClientsTest extends KernelTestCase
     /**
      * @param array<string, string> $headers of the answer
      */
-    private function request(string $client, string $method, int $status, array $headers = []): void
+    private function request(string $client, string $method, int $status, array $headers = [], ?string $url = null): void
     {
         static::getContainer()->set('http_client.transport', new MockHttpClient(function (string $method, string $url, array $options) use ($status, $headers): MockResponse {
             $this->requests[] = $options;
@@ -27,7 +28,7 @@ class GameApiClientsTest extends KernelTestCase
             return new MockResponse('{}', ['http_code' => $status, 'response_headers' => $headers]);
         }));
         // The others have a base URI, and apply their options only to it
-        $url = $client === 'hoyoverse.hoyolab.client' ? 'https://sg-hk4e-api.hoyolab.com/event' : '/event';
+        $url ??= $client === 'hoyoverse.hoyolab.client' ? 'https://sg-hk4e-api.hoyolab.com/event' : '/event';
         $response = static::getContainer()->get($client)->request($method, $url);
         self::assertSame($status, $response->getStatusCode());
     }
@@ -73,6 +74,23 @@ class GameApiClientsTest extends KernelTestCase
         yield 'Gryphline login' => ['gryphline.as.client'];
         yield 'SKPort' => ['gryphline.skport.client'];
         yield 'redeem codes' => ['games.redeemable_codes.client'];
+    }
+
+    /**
+     * The address of each game is in its own client, or in the client of HoYoverse for all of them.
+     */
+    #[TestWith(['hoyoverse.notices.client', 'https://sg-hk4e-api-static.hoyoverse.com/common/hk4e_global/announcement/api/getAnnContent'])]
+    #[TestWith(['hoyoverse.notices.client', 'https://sg-announcement-common.hoyoverse.com/common/nxx_global/announcement/api/getAnnList'])]
+    #[TestWith(['kurogames.notices.client', '/gamenotice'])]
+    #[TestWith(['perfectworld.notices.client', '/notice_test5'])]
+    #[TestWith(['elementagames.notices.client', '/1.0/Release'])]
+    public function testTheNoticesAreAskedTwiceAtMost(string $client, string $url): void
+    {
+        $this->request($client, 'GET', 502, url: $url);
+
+        self::assertCount(2, $this->requests);
+        self::assertEqualsWithDelta(15.0, $this->requests[0]['timeout'], 0.001);
+        self::assertContains('User-Agent: WebsiteValdi/1.0', $this->requests[0]['headers']);
     }
 
     #[DataProvider('clients')]

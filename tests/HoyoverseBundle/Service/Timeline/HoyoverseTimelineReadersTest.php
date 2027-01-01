@@ -41,12 +41,12 @@ class HoyoverseTimelineReadersTest extends TestCase
             // Reduced from the answer of 2027-01-01
             return new JsonMockResponse([
                 'events' => [
-                    ['id' => 305, 'name' => 'Gift of Odyssey', 'image_url' => 'https://static.wikia.nocookie.net/gift.png', 'start_time' => 1797908400, 'end_time' => 1801364399],
-                    ['id' => 303, 'name' => 'Containment Starts With a Roll', 'image_url' => null, 'start_time' => 1799838000, 'end_time' => 1801425599],
+                    ['id' => 305, 'name' => 'Gift of Odyssey', 'description' => '', 'rewards' => [['name' => 'Star Rail Special Pass', 'amount' => 10], ['name' => 'Eous', 'amount' => 0]], 'image_url' => 'https://static.wikia.nocookie.net/gift.png', 'start_time' => 1797908400, 'end_time' => 1801364399],
+                    ['id' => 303, 'name' => 'Containment Starts With a Roll', 'description' => 'Numerous items have vanished.', 'rewards' => [], 'image_url' => null, 'start_time' => 1799838000, 'end_time' => 1801425599],
                     ['id' => 999, 'name' => 'Not dated yet', 'image_url' => null, 'start_time' => 0, 'end_time' => 0],
                 ],
                 'banners' => [
-                    ['id' => 108, 'name' => '', 'characters' => [['name' => 'Ellen', 'rarity' => 5], ['name' => 'Astra Yao', 'rarity' => 5], ['name' => 'Natasha', 'rarity' => 4]], 'light_cones' => [], 'start_time' => 1797991200, 'end_time' => 1801425540],
+                    ['id' => 108, 'name' => '', 'characters' => [['id' => 1510, 'name' => 'Ellen', 'rarity' => 5], ['name' => 'Astra Yao', 'rarity' => 5], ['name' => 'Natasha', 'rarity' => 4]], 'light_cones' => [], 'start_time' => 1797991200, 'end_time' => 1801425540],
                     ['id' => 112, 'name' => '', 'characters' => [], 'light_cones' => [['name' => 'Summer Rides the Surf', 'rarity' => 5]], 'start_time' => 1799838000, 'end_time' => 1801425540],
                 ],
                 'challenges' => [['id' => 12, 'name' => 'Glee and Gloom', 'start_time' => 1797980400, 'end_time' => 1801432800]],
@@ -62,7 +62,9 @@ class HoyoverseTimelineReadersTest extends TestCase
             ['weapon:112', 'Summer Rides the Surf', '2027-01-13 12:00', '2027-01-31 20:59'],
         ], self::summary($items));
         $this->assertSame('https://static.wikia.nocookie.net/gift.png', $items[0]->imageUrl);
+        $this->assertSame(['Rewards: Star Rail Special Pass x10, Eous', 'Numerous items have vanished.', null, null], array_column($items, 'description'));
         $this->assertSame([null, null, 'character', 'weapon'], array_column($items, 'category'));
+        $this->assertSame([['item_id' => '1510', 'name' => 'Ellen'], ['item_id' => null, 'name' => 'Astra Yao']], $items[2]->featured);
     }
 
     public function testACalendarThatCannotBeReadIsAnError(): void
@@ -95,7 +97,9 @@ class HoyoverseTimelineReadersTest extends TestCase
         $this->assertSame([
             ['character:7.3.1', 'Anastasya, Danica of the Palace', '2026-12-16 04:00', '2027-01-05 17:59'],
             ['weapon:7.3.1', 'Silverdawn', '2026-12-16 04:00', '2027-01-05 17:59'],
-        ], self::summary(new GiBannerReader($catalog)->read()));
+        ], self::summary($items = new GiBannerReader($catalog)->read()));
+        // The ids of irminsul.gg are not the ones of the game: the icons are found by name
+        $this->assertSame([['item_id' => null, 'name' => 'Anastasya'], ['item_id' => null, 'name' => 'Danica of the Palace']], $items[0]->featured);
     }
 
     public function testWithoutACatalogThereIsNoBanner(): void

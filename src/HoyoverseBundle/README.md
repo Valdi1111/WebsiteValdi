@@ -454,7 +454,7 @@ The gacha logs say neither which banner (phase) a pull belongs to nor whether an
   php bin/console hoyoverse:hsr-catalog:update
   php bin/console hoyoverse:zzz-catalog:update
   ```
-- **Timeline:** the daily `timeline_update` task (06:30) gives the banners of Genshin Impact and Zenless Zone Zero to the timeline of the games from these catalogs, and reads the events and banners of Honkai: Star Rail from the calendar of `api.ennead.cc` ([GamesBundle § 2.2](../GamesBundle/README.md#22-timeline)).
+- **Timeline:** the daily `timeline_update` task (06:30) gives the banners of Genshin Impact and Zenless Zone Zero to the timeline of the games from these catalogs, reads the events and banners of Honkai: Star Rail from the calendar of `api.ennead.cc`, and the rest from the in-game notices (`Service/Timeline/HoyoverseNoticeClient`). Genshin Impact does not say when a version ends: it is 42 days after its start. The main event of a version of Honkai Impact 3rd is missing, because its notice has no dates ([GamesBundle § 2.2](../GamesBundle/README.md#22-timeline)).
 - **Checked on real data** (EU profiles): the 239 S pulls of the limited banners of the three games all fall in a phase, and no S follows a lost one without being featured.
   - The A pulls (2,079) keep the guarantee too. The exceptions are the null cases above, plus one Genshin weapon pair (two Favonius Warbow in Luna II.1).
 - **Not covered:** HSR collaboration warps (not in irminsul), Genshin Chronicled Wish (the rate-up is the player's choice), servers other than EU (the UTC+8 conversion is generic, but only EU data was checked).

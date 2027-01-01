@@ -17,8 +17,12 @@ abstract class AbstractCatalogBannerReader implements TimelineReaderInterface
         AbstractIrminsulCatalog::CATEGORY_WEAPON => TimelineItem::CATEGORY_WEAPON,
     ];
 
+    /**
+     * @param bool $hasGameIds whether the ids of irminsul.gg are the ones of the game
+     */
     public function __construct(
         private readonly AbstractIrminsulCatalog $catalog,
+        private readonly bool $hasGameIds,
     ) {
     }
 
@@ -37,7 +41,7 @@ abstract class AbstractCatalogBannerReader implements TimelineReaderInterface
         $items = [];
         foreach (self::CATEGORIES as $catalogCategory => $category) {
             array_push($items, ...TimelineItem::fromPhases(array_map(
-                fn (array $phase): array => [...$phase, 'featured' => $this->namesOf($phase['up'])],
+                fn (array $phase): array => [...$phase, 'featured' => $this->itemsOf($phase['up'])],
                 $this->catalog->getPhases($catalogCategory),
             ), $category));
         }
@@ -48,18 +52,18 @@ abstract class AbstractCatalogBannerReader implements TimelineReaderInterface
     /**
      * @param list<string> $ids
      *
-     * @return list<string>
+     * @return list<array{item_id: ?string, name: string}>
      */
-    private function namesOf(array $ids): array
+    private function itemsOf(array $ids): array
     {
-        $names = [];
+        $items = [];
         foreach ($ids as $id) {
             $item = $this->catalog->findItem($id);
             if ($item !== null) {
-                $names[] = $item['display_name'] ?? $item['name'];
+                $items[] = ['item_id' => $this->hasGameIds ? $id : null, 'name' => $item['display_name'] ?? $item['name']];
             }
         }
 
-        return $names;
+        return $items;
     }
 }

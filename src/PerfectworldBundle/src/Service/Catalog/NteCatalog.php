@@ -91,6 +91,18 @@ class NteCatalog implements ResetInterface
         ];
     }
 
+    /**
+     * Item of a type (TYPE_*) with this name, for the sources that have no ids.
+     *
+     * @return array{id: string, name: string, rank: ?string, rarity: ?int, type: string, icon_path: ?string, preview_path: ?string}|null
+     */
+    public function findByName(string $name, string $type): ?array
+    {
+        $id = array_find_key($this->all()['items'], static fn (array $item): bool => ($item['type'] ?? null) === $type && mb_strtolower((string) ($item['name'] ?? '')) === mb_strtolower($name));
+
+        return $id !== null ? $this->find((string) $id) : null;
+    }
+
     public function getIconUrl(string $rewardId): ?string
     {
         $iconPath = $this->find($rewardId)['icon_path'] ?? null;

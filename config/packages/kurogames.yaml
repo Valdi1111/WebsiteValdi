@@ -24,7 +24,7 @@ kurogames:
         # items that come with a game patch are only known through it
         catalog_update:
             cron: '0 6 * * *'
-        # Banners of the timeline, after the catalog it takes them from
+        # Events and banners of the timeline, after the catalog it takes the banners from
         timeline_update:
             cron: '30 6 * * *'
         # Reminder to import the pulls, for the profiles that do not sync by themselves

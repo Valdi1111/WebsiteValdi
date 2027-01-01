@@ -7,7 +7,6 @@ use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
 use App\PerfectworldBundle\Exception\PerfectworldAuthException;
 use App\PerfectworldBundle\Model\Game\GameInterface;
 use App\PerfectworldBundle\Model\Sdk\PwRole;
-use App\PerfectworldBundle\Service\Catalog\NteCatalog;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
@@ -28,7 +27,6 @@ class PerfectworldProfileSyncService
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly PerfectworldSdkClient $sdkClient,
-        private readonly NteCatalog $catalog,
         #[AutowireLocator(services: 'perfectworld.game.id', indexAttribute: 'key')]
         private readonly ServiceCollectionInterface $locatorByGameId,
     ) {
@@ -81,7 +79,7 @@ class PerfectworldProfileSyncService
                 ->setParsedRegion($region)
                 ->setParsedTimezone($game->getTimezoneForRegion($region))
                 ->setAvatarId($role->avatar)
-                ->setIconUrl($this->catalog->findAvatarIconUrl($role->avatar) ?? $game->getIcon())
+                ->setIconUrl($game->getIcon())
                 ->setFirstLoginAt(self::parseSdkTime($role->firstLogin));
         }
 

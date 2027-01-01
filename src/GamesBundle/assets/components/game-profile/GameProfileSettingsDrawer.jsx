@@ -136,7 +136,7 @@ export default function GameProfileSettingsDrawer({ open, account, profileId, on
                 <>
                     {/* Header info & avatar */}
                     <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 16 }}>
-                        <GameProfileAvatar profile={profile} size={64} active={isProfileActive} />
+                        <GameProfileAvatar profile={{ ...profile, icon_url: profile.avatar_url ?? profile.icon_url }} size={64} active={isProfileActive} />
                         <div>
                             <h3 style={{ margin: 0 }}>
                                 {profile.nickname || `UID ${profile.game_uid}`} {profile.level ? <Tag color="blue">Lv. {profile.level}</Tag> : null}

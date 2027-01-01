@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildAxis, endingSoon, formatTimeLeft, positionOn, stateOf, titleOf } from "../../../src/GamesBundle/assets/components/timeline/timeline.js";
+import { buildAxis, endingSoon, findTimeline, formatTimeLeft, positionOn, stateOf, titleOf } from "../../../src/GamesBundle/assets/components/timeline/timeline.js";
 
 const HOUR = 60 * 60 * 1000;
 const NOW = Date.parse("2027-01-04T12:00:00+01:00");
@@ -13,6 +13,16 @@ test("the time left shows its two largest units", () => {
     assert.equal(formatTimeLeft(9.6 * HOUR), "9h 36m");
     assert.equal(formatTimeLeft(0.6 * HOUR), "36m");
     assert.equal(formatTimeLeft(-HOUR), "0m");
+});
+
+test("the address names a timeline by its key or by a profile", () => {
+    const timelines = [{ key: "gi:+01:00:EU", profiles: ["hoyoverse:10", "hoyoverse:12"] }, { key: "ake:-05:00:US_EU", profiles: ["gryphline:20"] }];
+
+    assert.equal(findTimeline(timelines, "#" + encodeURIComponent("ake:-05:00:US_EU")), timelines[1]);
+    assert.equal(findTimeline(timelines, "#gryphline:20"), timelines[1]);
+    assert.equal(findTimeline(timelines, "#hoyoverse:99"), timelines[0]);
+    assert.equal(findTimeline(timelines, ""), timelines[0]);
+    assert.equal(findTimeline([], "#gryphline:20"), undefined);
 });
 
 test("an entry is ending soon in its last three days, once it has started", () => {

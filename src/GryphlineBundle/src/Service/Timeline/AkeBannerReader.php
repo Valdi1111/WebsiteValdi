@@ -9,6 +9,7 @@ use App\GamesBundle\Service\Irminsul\IrminsulPhaseNormalizer;
 use App\GamesBundle\Service\Irminsul\IrminsulTimeRules;
 use App\GamesBundle\Service\Timeline\TimelineReaderInterface;
 use App\GryphlineBundle\Model\TimeRangeTable;
+use App\GryphlineBundle\Service\Catalog\AkeCatalog;
 use App\GryphlineBundle\Service\Catalog\AkeDataClient;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -34,6 +35,11 @@ class AkeBannerReader implements TimelineReaderInterface
     ];
     private const string RERUN_TIME_ID = 'time_rerun_';
 
+    private const array TYPES = [
+        TimelineItem::CATEGORY_CHARACTER => AkeCatalog::TYPE_CHAR,
+        TimelineItem::CATEGORY_WEAPON => AkeCatalog::TYPE_WEAPON,
+    ];
+
     private const int DAY = 86400;
 
     public function __construct(
@@ -42,6 +48,7 @@ class AkeBannerReader implements TimelineReaderInterface
         private readonly IrminsulPhaseNormalizer $normalizer,
         #[Target('gryphline')]
         private readonly LoggerInterface $logger,
+        private readonly AkeCatalog $catalog,
     ) {
     }
 
@@ -68,14 +75,14 @@ class AkeBannerReader implements TimelineReaderInterface
         foreach (self::FILES as $category => $file) {
             $phases = $this->normalizer->normalize($this->irminsulClient->fetch(self::IRMINSUL_GAME, $file), $category, IrminsulTimeRules::endfield(), $this->logger);
             foreach (TimeRangeTable::OFFSETS as $region => $offset) {
-                array_push($items, ...TimelineItem::fromPhases(array_map(static function (array $phase) use ($times, $category, $region, $offset): array {
+                array_push($items, ...TimelineItem::fromPhases(array_map(function (array $phase) use ($times, $category, $region, $offset): array {
                     $start = self::onServer($phase['start'], $offset);
 
                     return [
                         'version' => $phase['version'],
                         'title' => $phase['title'],
                         // The rate-ups are the featured 6★ only
-                        'featured' => $phase['rate_ups'],
+                        'featured' => array_map(fn (string $name): array => ['item_id' => $this->catalog->findByName($name, self::TYPES[$category])['id'] ?? null, 'name' => $name], $phase['rate_ups']),
                         'start' => $start,
                         'end' => self::findClosing($times, $phase, $category, $region, $start) ?? self::onServer($phase['end'], $offset),
                     ];

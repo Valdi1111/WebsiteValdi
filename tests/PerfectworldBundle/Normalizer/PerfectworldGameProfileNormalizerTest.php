@@ -4,9 +4,11 @@ namespace App\Tests\PerfectworldBundle\Normalizer;
 
 use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
 use App\PerfectworldBundle\Normalizer\PerfectworldGameProfileNormalizer;
+use App\PerfectworldBundle\Service\Catalog\NteCatalog;
 use App\PerfectworldBundle\Service\NevernessToEvernessService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
@@ -55,14 +57,26 @@ class PerfectworldGameProfileNormalizerTest extends TestCase
         };
     }
 
-    private function createNormalizer(array &$contexts): PerfectworldGameProfileNormalizer
+    private function createNormalizer(array &$contexts, ?NteCatalog $catalog = null): PerfectworldGameProfileNormalizer
     {
         $game = new NevernessToEvernessService(new NullLogger());
 
         return new PerfectworldGameProfileNormalizer(
             $this->createObjectNormalizer($contexts),
             new ServiceLocator([(string) NevernessToEvernessService::GAME_ID => static fn () => $game]),
+            $catalog ?? new NteCatalog(new ArrayAdapter()),
         );
+    }
+
+    public function testTheAvatarOfThePlayerIsApartFromTheIconOfTheGame(): void
+    {
+        $catalog = $this->createStub(NteCatalog::class);
+        $catalog->method('findAvatarIconUrl')->willReturnCallback(static fn (?string $id): ?string => $id === 'Fashion_1042_1' ? 'https://example.com/avatar.png' : null);
+        $profile = (new PerfectworldGameProfile())->setGameId(NevernessToEvernessService::GAME_ID);
+        $contexts = [];
+
+        $this->assertNull($this->createNormalizer($contexts, $catalog)->normalize($profile)['avatar_url']);
+        $this->assertSame('https://example.com/avatar.png', $this->createNormalizer($contexts, $catalog)->normalize($profile->setAvatarId('Fashion_1042_1'))['avatar_url']);
     }
 
     public function testManualImportProfilesNeverExposePullSync(): void

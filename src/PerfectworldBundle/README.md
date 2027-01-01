@@ -13,7 +13,7 @@ It supports Perfect World Games account login (email + one-time code, or a token
 | **Email + code login** | ✅ | `i.pwsdk.com` web SDK, no password and no captcha; the 30-day session token is stored |
 | **Token login** | ✅ | Paste the `_websdk_` Local Storage value (`{"uid":…,"token":…}`) from the NTE website; works for Google/Steam/PlayStation accounts |
 | **Account deduplication & safe re-login** | ✅ | Keyed by the Perfect World account `uid`; re-login (email or token) must return the same account |
-| **Profile sync** | ✅ | Role list: UID, nickname, level, server/region, avatar |
+| **Profile sync** | ✅ | Role list: UID, nickname, level, server/region, avatar (shown only in the settings of the profile; the icon of the profile is the one of the game) |
 | **Pull tracker (manual import)** | ✅ | Up to 3 nte-exporter files at once (one per banner) with live per-banner Mercure progress |
 | **Redeem code notification** | ✅ | `code_redeem` task, every 15 minutes: the active codes of `https://api.ennead.cc/codes/nte`, once per code and profile. The player redeems them in game. The setting `codeRedeem` is on by default, and the Perfect World login is not used. The rules are in the GamesBundle (`RedeemCodeNotifier` and `ManualCodeNotifier`, see its [design notes](../GamesBundle/README.md#4-design-notes)) |
 | **Pulls import reminder** | ✅ | Daily `pulls_reminder` task: a notification when the last import is as old as the days chosen in the profile (30 by default), then after the same days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). The profile settings hold its switch, and nothing is sent until the player links the account of a notification platform |

@@ -22,6 +22,8 @@ class NevernessToEvernessService implements GameInterface, HasPullTrackerInterfa
     public const string GAME_BIZ = 'nte';
     public const string GAME_NAME = 'Neverness to Everness';
 
+    public const string GAME_ICON = 'https://nte.perfectworld.com/public/images/icon.png';
+
     /** Limited character boards: pity and Points Gift progress are shared by all limited boards. */
     public const string BANNER_LIMITED = 'Lottery_LimitedCharacter';
     /** Standard character board. */
@@ -72,7 +74,7 @@ class NevernessToEvernessService implements GameInterface, HasPullTrackerInterfa
 
     public function getIcon(): ?string
     {
-        return null;
+        return self::GAME_ICON;
     }
 
     public function getLogger(): LoggerInterface

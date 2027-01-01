@@ -944,7 +944,7 @@ export default function BookEdit() {
         />
         <MetadataDrawer open={metadataOpen} onClose={() => setMetadataOpen(false)} onSaved={metadata => {
             setTitle(metadata.title);
-            setLanguage(metadata.languages?.[0] ?? null);
+            setLanguage(metadata.languages?.[0]?.value ?? null);
         }}/>
         <TocDrawer open={tocOpen} onClose={() => setTocOpen(false)}/>
         <BackupDrawer open={backupOpen} onClose={() => setBackupOpen(false)}/>

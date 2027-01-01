@@ -11,7 +11,7 @@ class GiBannerReader extends AbstractCatalogBannerReader
 {
     public function __construct(GiCatalog $catalog)
     {
-        parent::__construct($catalog);
+        parent::__construct($catalog, false);
     }
 
     public function getGame(): string

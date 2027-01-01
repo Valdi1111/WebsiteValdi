@@ -19,7 +19,7 @@ final class WwNoticeFixture
         <p>✦Maintenance Time: 2026-12-22 04:00 - 2026-12-22 11:00 (UTC+8)</p>
         <p>✦New Stories✦</p><p>✦Duration: Permanently available after 2027-01-14 10:00 (server time)</p>
         <p>✦New Events &amp; Gameplay Features✦</p>
-        <p>[Traces of the Past] Leisure Event</p><p>✦Duration: 2026-12-31 04:00 - 2027-01-14 03:59 (server time)</p>
+        <p>[Traces of the Past] Leisure Event</p><p>What is it like in the New Federation?</p><p>✦Duration: 2026-12-31 04:00 - 2027-01-14 03:59 (server time)</p>
         <p>[Mechsuit Prime] Combat Event</p><p>✦Duration: Permanently available after the Version 4.0 update.</p>
         <p>[Special Events] [Sync Simulation] Combat Event</p><p>Train with the Mechsuit.</p><p>✦Duration: 2027-01-14 10:00 - 2027-02-01 03:59 (server time)</p>
         <p>[Web Event]</p><p>✦Duration: 2027-01-20 04:00 - 2027-02-01 03:59 (UTC+8)</p>

@@ -6,6 +6,7 @@ use App\GamesBundle\Entity\TimelineDate;
 use App\GamesBundle\Model\Timeline\TimelineItem;
 use App\GamesBundle\Model\Timeline\TimelineKind;
 use App\GamesBundle\Repository\TimelineEntryRepository;
+use App\GamesBundle\Service\Timeline\NoticeText;
 use App\GamesBundle\Service\Timeline\TimelineReaderInterface;
 use App\GryphlineBundle\Model\TimeRangeTable;
 use App\GryphlineBundle\Service\Catalog\AkeDataClient;
@@ -15,7 +16,7 @@ use Psr\Clock\ClockInterface;
  * Events of Arknights: Endfield from the tables of AkeData: ActivityTable.json has the events, TimeRangeTable.json their
  * times on each server. The events of a version are only there once it is out.
  *
- * The English names are in a table of 15 MB, which is read only when an event is new.
+ * The English texts are in a table of 15 MB, which is read only when an event is new.
  */
 class AkeEventReader implements TimelineReaderInterface
 {
@@ -77,21 +78,22 @@ class AkeEventReader implements TimelineReaderInterface
             }
         }
 
-        $names = $this->findNames($tables, array_map(static fn (array $regions): mixed => reset($regions)['activity']['name']['id'] ?? null, $events));
+        $texts = $this->findTexts($tables, array_map(static fn (array $regions): array => reset($regions)['activity'], $events));
 
         $items = [];
         foreach ($events as $id => $regions) {
-            foreach (isset($names[$id]) ? $regions : [] as $region => ['activity' => $activity, 'start' => $start, 'end' => $end]) {
+            foreach (isset($texts[$id]) ? $regions : [] as $region => ['activity' => $activity, 'start' => $start, 'end' => $end]) {
                 $image = $activity['tabImg'] ?? null;
                 $items[] = new TimelineItem(
                     kind: TimelineKind::Event,
                     key: (string) $id,
-                    name: $names[$id],
+                    name: $texts[$id]['name'],
                     start: $start,
                     end: $end,
                     region: $region,
                     // The files of the site are in lower case, the names in the table are not always
                     imageUrl: is_string($image) && preg_match('/^\w+$/', $image) ? sprintf(self::IMAGE_URL, strtolower($image)) : null,
+                    description: $texts[$id]['description'],
                 );
             }
         }
@@ -116,30 +118,35 @@ class AkeEventReader implements TimelineReaderInterface
     }
 
     /**
-     * @param array<string, mixed> $textIds text id of the name, by event id
+     * @param array<string, array<string, mixed>> $activities by event id
      *
-     * @return array<string, string> by event id
+     * @return array<string, array{name: string, description: ?string}> by event id
      */
-    private function findNames(string $tables, array $textIds): array
+    private function findTexts(string $tables, array $activities): array
     {
-        $names = [];
+        $found = [];
         foreach ($this->repository->findOfGame(self::GAME, $this->getKinds()) as $entry) {
-            $names[$entry->getSourceKey()] = $entry->getName();
+            $found[$entry->getSourceKey()] = ['name' => $entry->getName(), 'description' => $entry->getDescription()];
         }
 
-        $new = array_diff_key($textIds, $names);
+        $new = array_diff_key($activities, $found);
         if ($new === []) {
-            return $names;
+            return $found;
         }
 
         $texts = $this->akeData->fetchJson($tables . '/I18nTextTable_EN.json');
-        foreach ($new as $id => $textId) {
-            $name = is_scalar($textId) && is_string($texts[(string) $textId] ?? null) ? trim(strip_tags($texts[(string) $textId])) : '';
-            if ($name !== '') {
-                $names[$id] = $name;
+        $read = static function (mixed $text) use ($texts): ?string {
+            $id = $text['id'] ?? null;
+
+            return is_scalar($id) && is_string($texts[(string) $id] ?? null) ? NoticeText::line($texts[(string) $id]) ?: null : null;
+        };
+        foreach ($new as $id => $activity) {
+            $name = $read($activity['name'] ?? null);
+            if ($name !== null) {
+                $found[$id] = ['name' => $name, 'description' => $read($activity['desc'] ?? null)];
             }
         }
 
-        return $names;
+        return $found;
     }
 }

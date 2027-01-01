@@ -151,10 +151,21 @@ class TimelineUpdaterTest extends TestCase
         $this->assertSame(['ake' => 1], $this->updater(new FakeTimelineReader($items), new FakeTimelineReader($items, 'ake', 'gryphline'))->update('gryphline'));
     }
 
+    public function testALongDescriptionEndsWithAWord(): void
+    {
+        $item = static fn (?string $description): TimelineItem => new TimelineItem(TimelineKind::Event, '1', 'Event', TimelineDate::fromTimestamp(0), TimelineDate::fromTimestamp(1), label: str_repeat('x', 150), description: $description);
+        $entry = new TimelineEntry('gi', $item(str_repeat('reward ', 100)));
+
+        $this->assertLessThanOrEqual(500, mb_strlen((string) $entry->getDescription()));
+        $this->assertStringEndsWith('reward…', (string) $entry->getDescription());
+        $this->assertSame(100, mb_strlen((string) $entry->getLabel()));
+        $this->assertNull(new TimelineEntry('gi', $item(null))->getDescription());
+    }
+
     public function testBannersOfPhases(): void
     {
         $phase = static fn (string $version, array $featured, ?string $title = null): array => [
-            'version' => $version, 'title' => $title, 'featured' => $featured,
+            'version' => $version, 'title' => $title, 'featured' => array_map(static fn (string $name): array => ['item_id' => null, 'name' => $name], $featured),
             'start' => ['at' => '2026-12-16 11:00:00', 'offset' => 8], 'end' => ['at' => '2027-01-05 17:59:59', 'offset' => null],
         ];
 

@@ -69,6 +69,13 @@ class WwBannerReaderTest extends TestCase
         ], self::read('2027-01-01 12:00:00 UTC'));
     }
 
+    public function testTheItemsHaveTheirGameIds(): void
+    {
+        $banners = new WwBannerReader(self::catalog(), WwNoticeFixture::client(), WwNoticeFixture::parser(), WwNoticeFixture::clock())->read();
+
+        $this->assertSame([['item_id' => '1604', 'name' => 'Anna'], ['item_id' => '1605', 'name' => 'Aemeath']], array_column($banners, 'featured', 'key')['character:4.0.1']);
+    }
+
     /**
      * The notice closes with the banner, and the catalog still has the wrong end.
      */

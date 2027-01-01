@@ -7,6 +7,7 @@ use App\GamesBundle\Model\Timeline\GameVersions;
 use App\GamesBundle\Model\Timeline\TimelineItem;
 use App\GamesBundle\Model\Timeline\TimelineKind;
 use App\GamesBundle\Service\Timeline\NoticePeriodParser;
+use App\GamesBundle\Service\Timeline\NoticeText;
 use App\GamesBundle\Service\Timeline\TimelineReaderInterface;
 use App\HoyoverseBundle\Model\Notice\HoyoverseNotice;
 
@@ -71,7 +72,8 @@ class GiEventReader implements TimelineReaderInterface
             if ($period === null) {
                 continue;
             }
-            $items[] = new TimelineItem(TimelineKind::Event, (string) $notice->id, $name, $period->start, $versionEnd !== null ? $period->end->cutAt($versionEnd) : $period->end, imageUrl: $notice->imageUrl);
+            $description = self::describe($notice);
+            $items[] = new TimelineItem(TimelineKind::Event, (string) $notice->id, $name, $period->start, $versionEnd !== null ? $period->end->cutAt($versionEnd) : $period->end, imageUrl: $notice->imageUrl, description: $description);
 
             foreach ($lines as $line) {
                 if ($line === $whole || !preg_match('/^(?<label>[^:\d]+):\s*(?<period>.+)$/u', $line, $match)) {
@@ -86,12 +88,25 @@ class GiEventReader implements TimelineReaderInterface
                         $part->start,
                         $part->end,
                         imageUrl: $notice->imageUrl,
+                        description: $description,
                     );
                 }
             }
         }
 
         return $items;
+    }
+
+    /**
+     * What is before the first heading, or the first line of "〓Event Details〓".
+     */
+    private static function describe(HoyoverseNotice $notice): ?string
+    {
+        $headings = array_filter($notice->lines, static fn (string $line): bool => str_starts_with($line, '〓'));
+        $details = array_find_key($headings, static fn (string $line): bool => str_contains($line, 'Details'));
+
+        return NoticeText::sentences(array_slice($notice->lines, 0, array_key_first($headings)))
+            ?? ($details !== null ? NoticeText::sentences(array_slice($notice->lines, $details + 1, 1)) : null);
     }
 
     /**

@@ -50,6 +50,8 @@ class ApiTimelineControllerTest extends WebTestCase
             TimelineDate::fromArray(['at' => '2027-01-05 17:59:59', 'offset' => null]),
             $region,
             TimelineItem::CATEGORY_CHARACTER,
+            description: 'The drop rate is higher.',
+            featured: [['item_id' => null, 'name' => $name]],
         )), $id);
     }
 
@@ -101,6 +103,11 @@ class ApiTimelineControllerTest extends WebTestCase
 
         $this->assertSame([['gi', 'EU'], ['gi', 'NA'], ['ake', 'US_EU']], array_map(static fn (array $timeline): array => [$timeline['game'], $timeline['region']], $timelines));
         $this->assertSame([['hoyoverse:10', 'hoyoverse:12'], ['hoyoverse:11'], ['gryphline:20']], array_column($timelines, 'profiles'));
+        $featured = $timelines[0]['entries'][0]['featured'];
+        $this->assertSame(['Anastasya, Danica'], array_column($featured, 'name'));
+        $this->assertStringContainsString('/games_pull_item_icon/', $featured[0]['icon_url']);
+        $this->assertStringContainsString('/games_pull_item_preview/', $featured[0]['preview_url']);
+        unset($timelines[0]['entries'][0]['featured']);
         $this->assertSame([
             'id' => 1,
             'kind' => 'banner',
@@ -110,6 +117,7 @@ class ApiTimelineControllerTest extends WebTestCase
             'start_at' => '2026-12-16T11:00:00+08:00',
             'end_at' => '2027-01-05T17:59:59+01:00',
             'image_url' => null,
+            'description' => 'The drop rate is higher.',
         ], $timelines[0]['entries'][0]);
         $this->assertSame('2027-01-05T17:59:59-05:00', $timelines[1]['entries'][0]['end_at']);
         $this->assertSame('https://icons.example/gi.png', $timelines[0]['icon_url']);

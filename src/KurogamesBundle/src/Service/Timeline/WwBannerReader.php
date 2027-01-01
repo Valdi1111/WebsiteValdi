@@ -60,7 +60,7 @@ class WwBannerReader implements TimelineReaderInterface
         foreach (self::CATEGORIES as $type => $category) {
             array_push($items, ...$this->correct(TimelineItem::fromPhases(array_map(
                 static fn (array $phase): array => [...$phase, 'featured' => array_values(array_filter(array_map(
-                    static fn (int $id): ?string => ($catalogItems[$id]['rarity'] ?? null) === self::FEATURED_RARITY ? $catalogItems[$id]['name'] : null,
+                    static fn (int $id): ?array => ($catalogItems[$id]['rarity'] ?? null) === self::FEATURED_RARITY ? ['item_id' => (string) $id, 'name' => $catalogItems[$id]['name']] : null,
                     $phase['up'],
                 )))],
                 $phases[$type] ?? [],
@@ -83,7 +83,7 @@ class WwBannerReader implements TimelineReaderInterface
         $ends = [];
         foreach ($banners as $banner) {
             $period = null;
-            foreach (explode(', ', $banner->name) as $featured) {
+            foreach (array_column($banner->featured, 'name') as $featured) {
                 $candidate = $announced[$featured] ?? null;
                 // An item comes back in other banners
                 if ($candidate !== null && $banner->overlaps($candidate->start, $candidate->end)) {

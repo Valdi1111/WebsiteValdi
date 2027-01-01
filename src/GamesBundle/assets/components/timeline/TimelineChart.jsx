@@ -1,10 +1,13 @@
+import EntryDetail from "@GamesBundle/components/timeline/EntryDetail";
+import FeaturedItems from "@GamesBundle/components/timeline/FeaturedItems";
 import { buildAxis, KINDS, positionOn, stateOf } from "@GamesBundle/components/timeline/timeline";
-import { Card, Flex, Popover, theme, Typography } from "antd";
+import { Card, Popover, theme, Typography } from "antd";
 import { DateTime } from "luxon";
 import React from "react";
 
 const ROW_HEIGHT = 30;
 const NAME_PADDING = 8;
+const ICON_SIZE = 20;
 const SIDE_PADDING = 16;
 
 /** Padding of PageBody, which the axis takes back: a sticky element stops inside it, and the bars would show above */
@@ -104,23 +107,12 @@ function Bar({ entry, axis, now }) {
                     cursor: "pointer",
                 }}
             >
-                <span style={{ flexShrink: 0, maxWidth: space, display: "flex", alignItems: "baseline", gap: 4 }}>
+                <span style={{ flexShrink: 0, maxWidth: space, display: "flex", alignItems: "center", gap: 6 }}>
+                    <FeaturedItems entry={entry} size={ICON_SIZE}/>
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{entry.name}</span>
                     <span style={{ flexShrink: 0, color: token.colorTextSecondary, fontSize: 12 }}>{text}</span>
                 </span>
             </button>
         </Popover>
     </div>;
-}
-
-function EntryDetail({ entry, text }) {
-    const format = (iso) => DateTime.fromISO(iso).setLocale("en").toFormat("ccc d LLL, HH:mm");
-
-    return <Flex vertical gap={4} style={{ maxWidth: 320 }}>
-        {entry.image_url && <img src={entry.image_url} alt="" referrerPolicy="no-referrer" style={{ maxWidth: "100%", maxHeight: 160, objectFit: "contain" }}/>}
-        <Typography.Text strong>{entry.name}</Typography.Text>
-        {entry.label && <Typography.Text>{entry.label}</Typography.Text>}
-        <Typography.Text type="secondary">{format(entry.start_at)} – {format(entry.end_at)}</Typography.Text>
-        <Typography.Text>{text}</Typography.Text>
-    </Flex>;
 }

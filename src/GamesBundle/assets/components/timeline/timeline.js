@@ -14,7 +14,7 @@ const FUTURE_DAYS = 45;
 /**
  * An event or a banner, as GET /api/timeline gives it.
  *
- * @typedef {{ id: number, kind: "event"|"banner", category: "character"|"weapon"|null, name: string, label: string|null, start_at: string, end_at: string, image_url: string|null }} TimelineEntry
+ * @typedef {{ id: number, kind: "event"|"banner", category: "character"|"weapon"|null, name: string, label: string|null, start_at: string, end_at: string, image_url: string|null, description: string|null, featured: { name: string, icon_url: string|null, preview_url: string|null }[] }} TimelineEntry
  */
 
 /**

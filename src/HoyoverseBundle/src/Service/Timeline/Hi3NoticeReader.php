@@ -62,6 +62,7 @@ class Hi3NoticeReader implements TimelineReaderInterface
                 end: $period->end,
                 label: $isSupply ? trim(substr(strstr($notice->title, '|') ?: '', 1)) ?: null : null,
                 imageUrl: $notice->imageUrl,
+                description: NoticeText::before($notice->lines, '(?:Event )?Time\b'),
             );
         }
 

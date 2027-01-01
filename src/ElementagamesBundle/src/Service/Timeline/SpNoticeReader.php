@@ -88,14 +88,18 @@ class SpNoticeReader implements TimelineReaderInterface
 
             $name = preg_match('/"([^"]+)"/', $title, $match) ? $match[1] : $title;
             $category = array_find(self::BANNERS, static fn (string $category, string $banner): bool => str_starts_with($title, $banner));
+            $featured = $category !== null ? self::findFeatured($lines) : [];
             $items[] = new TimelineItem(
                 kind: $category !== null ? TimelineKind::Banner : TimelineKind::Event,
                 key: (string) $notice['noticeId'],
-                name: $category !== null ? self::findFeatured($lines) ?? $name : $name,
+                name: implode(', ', $featured) ?: $name,
                 start: $period->start,
                 end: $period->end,
                 category: $category,
                 label: $category !== null ? $name : null,
+                description: NoticeText::before($lines, 'Event Duration') ?? self::describeRewards($lines),
+                // The catalog is searched by name
+                featured: array_map(static fn (string $item): array => ['item_id' => null, 'name' => $item], $featured),
             );
         }
 
@@ -103,14 +107,28 @@ class SpNoticeReader implements TimelineReaderInterface
     }
 
     /**
+     * @param list<string> $lines
+     */
+    private static function describeRewards(array $lines): ?string
+    {
+        $rewards = NoticeText::after($lines, 'Event Rewards');
+
+        return $rewards !== null ? 'Rewards: ' . ltrim($rewards, '◆ ') : null;
+    }
+
+    /**
      * Limited 5-star character "Cinderella" and 4-star characters "Bentham", "Argos", and "Firtho"
      *
      * @param list<string> $lines
+     *
+     * @return list<string>
      */
-    private static function findFeatured(array $lines): ?string
+    private static function findFeatured(array $lines): array
     {
         $text = strstr((NoticeText::after($lines, 'Rate-Up \w+') ?? '') . ' 4-star', '4-star', true);
 
-        return preg_match_all('/"([^"]+)"/', $text, $matches) > 0 ? implode(', ', $matches[1]) : null;
+        preg_match_all('/"([^"]+)"/', $text, $matches);
+
+        return $matches[1];
     }
 }

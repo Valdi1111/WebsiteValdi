@@ -32,8 +32,8 @@ class SpNoticeReaderTest extends TestCase
             return new JsonMockResponse(['code' => 20000, 'ret' => ['data' => [
                 $notice(552, 'Limited-Time Repertoire "The Ant\'s Revenge" Now Open', $duration('From server launch until 2027/01/04 11:59:59 (server time).') . "<Title2>◇ Rate-Up Characters</>\n<Text>◆ Limited 5-star character \"Cinderella\" and 4-star characters \"Bentham\", \"Argos\", and \"Firtho\"</>"),
                 $notice(564, 'Limited-Time Monologue "Her Heart, the Flames Within" Now Open', $duration('From server launch until 2027/01/04 11:59:59 (server time).') . "<Title2>◇ Rate-Up Motives</>\n<Text>◆ Limited 5-star Motive \"The Burning Stone Mystery\" and 4-star Motives \"The Office Mystery\"</>"),
-                $notice(585, '"Handbook to Short Jaunts" Event Details', $duration('2026/12/31 04:00:00 (Server Time) – 2027/01/14 03:59:59 (Server Time)')),
-                $notice(563, '"Starlight Gleaning" Event Details', $duration('From the Version 1.0 update until 2027/01/25 05:59:59 (UTC+8).')),
+                $notice(585, '"Handbook to Short Jaunts" Event Details', $duration('2026/12/31 04:00:00 (Server Time) – 2027/01/14 03:59:59 (Server Time)') . "<Title2>◇ Event Rewards</>\n<Text>◆ Judgement Shot ×10</>"),
+                $notice(563, '"Starlight Gleaning" Event Details', "<Text>Dear Detective,</>\n<Text>Draw rewards with Gleamdrift Keys.</>\n" . $duration('From the Version 1.0 update until 2027/01/25 05:59:59 (UTC+8).')),
                 // The shop, a mail, a notice without an end, and the other tab
                 $notice(553, 'New Discount Packs Overview', $duration('From the Version 1.0 update until 2027/01/25 05:59:59 (UTC+8).')),
                 $notice(580, 'Special Supplies: Stabiliser', "<Title2>◇ Distribution Period</>\n<Text>◆ 2026/12/16 20:00 (UTC+8) – until the commencement of version update maintenance</>"),
@@ -44,6 +44,8 @@ class SpNoticeReaderTest extends TestCase
 
         $items = new SpNoticeReader($client, new NoticePeriodParser(new MockClock('2027-01-01 12:00:00 UTC'), new NullLogger()))->read();
 
+        $this->assertSame([null, null, 'Rewards: Judgement Shot ×10', 'Draw rewards with Gleamdrift Keys.'], array_column($items, 'description'));
+        $this->assertSame([[['item_id' => null, 'name' => 'Cinderella']], [['item_id' => null, 'name' => 'The Burning Stone Mystery']], [], []], array_column($items, 'featured'));
         $europe = new \DateTimeZone('+01:00');
         $this->assertSame([
             ['banner', 'character', '552', 'Cinderella', 'The Ant\'s Revenge', '2026-12-14 04:00', '2027-01-04 11:59'],

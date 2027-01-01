@@ -45,34 +45,50 @@ class WwEventReader implements TimelineReaderInterface
     {
         ['notices' => $notices, 'patch_notes' => $patchNotes, 'versions' => $versions] = $this->client->fetch();
 
+        $planned = self::findPlanned($patchNotes);
+
         $items = [];
         foreach ($notices as ['title' => $title, 'is_banner' => $isBanner, 'image_url' => $imageUrl, 'lines' => $lines]) {
             $text = $isBanner ? null : NoticeText::after($lines, 'Duration');
             $name = self::findName($title) ?? (preg_match('/"([^"]+)"/', $title, $match) ? $match[1] : $title);
             $period = $text !== null ? $this->parser->parse($text, $title, $versions) : null;
             if ($period !== null) {
-                $items[$name] = new TimelineItem(TimelineKind::Event, $period->keyOf($name), $name, $period->start, $period->end, imageUrl: $imageUrl);
+                $items[$name] = new TimelineItem(TimelineKind::Event, $period->keyOf($name), $name, $period->start, $period->end, imageUrl: $imageUrl, description: NoticeText::before($lines, 'Duration') ?? $planned[$name]['description'] ?? null);
             }
         }
 
-        $name = null;
-        foreach ($patchNotes as $line) {
-            if (str_starts_with($line, '[')) {
-                $name = self::findName($line);
-                continue;
-            }
-            $text = $name !== null && !isset($items[$name]) ? NoticeText::after([$line], 'Duration') : null;
-            if ($text === null) {
-                continue;
-            }
+        foreach (array_diff_key($planned, $items) as $name => ['period' => $text, 'description' => $description]) {
             $period = $this->parser->parse($text, $name, $versions);
             if ($period !== null) {
-                $items[$name] = new TimelineItem(TimelineKind::Event, $period->keyOf($name), $name, $period->start, $period->end);
+                $items[$name] = new TimelineItem(TimelineKind::Event, $period->keyOf($name), $name, $period->start, $period->end, description: $description);
             }
-            $name = null;
         }
 
         return array_values($items);
+    }
+
+    /**
+     * The events of the patch notes: a line with the name, what it is about, and its "Duration".
+     *
+     * @param list<string> $patchNotes
+     *
+     * @return array<string, array{period: string, description: ?string}> by name
+     */
+    private static function findPlanned(array $patchNotes): array
+    {
+        $events = [];
+        $name = null;
+        $start = 0;
+        foreach ($patchNotes as $i => $line) {
+            if (str_starts_with($line, '[')) {
+                [$name, $start] = [self::findName($line), $i + 1];
+            } elseif ($name !== null && ($period = NoticeText::after([$line], 'Duration')) !== null) {
+                $events[$name] = ['period' => $period, 'description' => NoticeText::sentences(array_slice($patchNotes, $start, $i - $start))];
+                $name = null;
+            }
+        }
+
+        return $events;
     }
 
     /**

@@ -28,6 +28,7 @@ class NteEventReaderTest extends TestCase
         Details: Hethereau's strongest Anomaly.
         ● "Stamina Recharge" Limited-Time Event
         Event Duration: Dec 28, 05:00 – Jan 11, 04:59 (server time)
+        Details: Spend City Stamina at 2x efficiency.
         ● "Fortune's Bounty" Limited-Time Event
         Duration: Dec 23 (after update) – Feb 3, 05:59 (server time)
         ● "Circle Gifts" Login Event
@@ -47,7 +48,7 @@ class NteEventReaderTest extends TestCase
         ];
         $client = new MockHttpClient(new JsonMockResponse([
             $notice('"Theory of Fluidity" Limited Board', "● Available\nDec 23, 2026 (after update) – Jan 13, 2027, 05:59 (UTC+8)"),
-            $notice('"Anomaly Rumble" Limited-Time Event', "● <bold>Duration</>\nDec 23 (after update) – Feb 3, 05:59 (UTC+8)"),
+            $notice('"Anomaly Rumble" Limited-Time Event', "● <bold>Duration</>\nDec 23 (after update) – Feb 3, 05:59 (UTC+8)\n● Details\nTake part to earn the Dazzling Card."),
             $notice('"Circle Gifts" Login Event', "● Duration\nDec 23 (after update) – Feb 3, 05:59 (UTC+8)"),
             $notice('Fishing Frenzy Limited-Time Event', "● Duration\nJan 4, 05:00 – Jan 18, 05:59 (server time)"),
             $notice('Version 1.6 "Crimson Vows and Final Bows" Update Notice', self::UPDATE),
@@ -58,6 +59,9 @@ class NteEventReaderTest extends TestCase
 
         $items = new NteEventReader($client, new NoticePeriodParser(new MockClock('2027-01-01 12:00:00 UTC'), new NullLogger()))->read();
 
+        $descriptions = array_column($items, 'description', 'name');
+        $this->assertSame('Take part to earn the Dazzling Card.', $descriptions['Anomaly Rumble']);
+        $this->assertSame('Spend City Stamina at 2x efficiency.', $descriptions['Stamina Recharge']);
         $europe = new \DateTimeZone('+01:00');
         $this->assertSame([
             'anomaly rumble|2026-12-23' => ['Anomaly Rumble', '2026-12-23 04:00', '2027-02-02 22:59', true],

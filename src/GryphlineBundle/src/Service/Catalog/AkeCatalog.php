@@ -102,6 +102,18 @@ class AkeCatalog implements ResetInterface
     }
 
     /**
+     * Item of a type (TYPE_*) with this name, for the sources that have no ids.
+     *
+     * @return array{id: string, name: string, rarity: ?int, type: string}|null
+     */
+    public function findByName(string $name, string $type): ?array
+    {
+        $id = array_find_key($this->all()['items'], static fn (array $item): bool => ($item['type'] ?? null) === $type && mb_strtolower((string) ($item['name'] ?? '')) === mb_strtolower($name));
+
+        return $id !== null ? $this->find((string) $id) : null;
+    }
+
+    /**
      * Address of the icon of an item, null when the catalog knows none.
      */
     public function getIconUrl(string $itemId): ?string

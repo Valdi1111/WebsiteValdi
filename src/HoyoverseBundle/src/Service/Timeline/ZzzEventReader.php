@@ -61,19 +61,19 @@ class ZzzEventReader implements TimelineReaderInterface
         $versions = $this->findVersion($notice, $version);
         $images = self::findImages($notices);
 
-        $periods = self::findEvents($notice);
+        $events = self::findEvents($notice);
         foreach ($notices as $candidate) {
             if (preg_match('/^Version [\d.]+ (New Eridu City Fund) Details$/', $candidate->title, $match)) {
-                $periods[$match[1]] = NoticeText::after($candidate->lines, 'Event Duration') ?? '';
+                $events[$match[1]] = ['period' => NoticeText::after($candidate->lines, 'Event Duration') ?? '', 'description' => NoticeText::before($candidate->lines, 'Event Duration')];
                 $images[self::normalize($match[1])] = $candidate->imageUrl;
             }
         }
 
         $items = [];
-        foreach ($periods as $name => $text) {
+        foreach ($events as $name => ['period' => $text, 'description' => $description]) {
             $period = str_starts_with($name, self::AGENT_TRIAL) ? null : $this->parser->parse($text, $name, $versions);
             if ($period !== null) {
-                $items[] = new TimelineItem(TimelineKind::Event, $period->keyOf($name), $name, $period->start, $period->end, imageUrl: $images[self::normalize($name)] ?? null);
+                $items[] = new TimelineItem(TimelineKind::Event, $period->keyOf($name), $name, $period->start, $period->end, imageUrl: $images[self::normalize($name)] ?? null, description: $description);
             }
         }
 
@@ -84,20 +84,26 @@ class ZzzEventReader implements TimelineReaderInterface
      * The entries of "7. New Events" and "8. New Gameplay". Each one starts with its name after a bullet, and so does
      * every line of its details.
      *
-     * @return array<string, string> text of the period by name
+     * @return array<string, array{period: string, description: ?string}> by name
      */
     private static function findEvents(HoyoverseNotice $notice): array
     {
         $events = [];
         $inside = false;
         $name = null;
-        foreach ($notice->lines as $line) {
+        $start = 0;
+        foreach ($notice->lines as $i => $line) {
             if (preg_match('/^\d+\. |^\[/', $line)) {
                 $inside = (bool) preg_match('/^\d+\. New (?:Events|Gameplay)\b/', $line);
             } elseif ($inside && preg_match('/^•\s*(.+)$/u', $line, $match)) {
-                $name = $match[1];
+                [$name, $start] = [$match[1], $i + 1];
             } elseif ($inside && $name !== null && ($period = NoticeText::after([$line], 'Event Duration')) !== null) {
-                $events[$name] = $period;
+                // The modes have their details after the requirements
+                $next = array_slice($notice->lines, $i + 1, 4);
+                $events[$name] = [
+                    'period' => $period,
+                    'description' => NoticeText::sentences(array_slice($notice->lines, $start, $i - $start)) ?? NoticeText::sentences([NoticeText::after($next, 'Gameplay Details') ?? '']),
+                ];
                 $name = null;
             }
         }

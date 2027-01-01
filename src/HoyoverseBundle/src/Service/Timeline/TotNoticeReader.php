@@ -55,6 +55,7 @@ class TotNoticeReader implements TimelineReaderInterface
                 start: $period->start,
                 end: $period->end,
                 imageUrl: $notice->imageUrl,
+                description: NoticeText::after($notice->lines, 'Event Details') ?? NoticeText::before($notice->lines, 'Event Period'),
             );
         }
 

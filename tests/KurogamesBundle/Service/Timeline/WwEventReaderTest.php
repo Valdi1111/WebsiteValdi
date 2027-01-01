@@ -22,6 +22,8 @@ class WwEventReaderTest extends TestCase
     {
         $items = new WwEventReader(WwNoticeFixture::client(), WwNoticeFixture::parser())->read();
 
+        // From the notice, or from the patch notes
+        $this->assertSame([null, 'What is it like in the New Federation?', 'Train with the Mechsuit.', null], array_column($items, 'description'));
         $europe = new \DateTimeZone('+01:00');
         $this->assertSame([
             'back to solaris|2026-12-22' => ['Back to Solaris', '2026-12-22 04:00', '2027-02-01 16:59', true],

@@ -152,6 +152,14 @@ class NoticePeriodParserTest extends TestCase
         $this->assertSame(['〓Event Duration〓', 'After the Version 7.3 update', '– 2027/01/25', '◇ Rate-Up Charactersa & b'], $lines);
     }
 
+    public function testSentencesOfANotice(): void
+    {
+        $lines = ['Dear Travelers,', 'Event Overview', '● Log in for 7 days!', 'Watch the live streams. https://example.com/x', '>> Click to Take Part <<', '✦Duration✦', 'Not this one.'];
+
+        $this->assertSame('Log in for 7 days! Watch the live streams.', NoticeText::before($lines, 'Duration'));
+        $this->assertNull(NoticeText::before(['Dear Detective,', '◇ Event Duration'], 'Event Duration'));
+    }
+
     /**
      * @param list<string> $lines
      */

@@ -65,19 +65,19 @@ class NteEventReader implements TimelineReaderInterface
             }
             $name = self::findName($title);
             if ($name !== null && ($text = NoticeText::after($lines, self::PERIOD_HEADINGS)) !== null) {
-                $items[] = $this->createItem($name, $text, $imageUrl);
+                $items[] = $this->createItem($name, $text, NoticeText::after($lines, 'Details') ?? NoticeText::before($lines, 'Event Timeline|' . self::PERIOD_HEADINGS), $imageUrl);
             }
         }
 
         $own = array_filter($items);
         foreach ($updates as $lines) {
             $name = null;
-            foreach ($lines as $line) {
+            foreach ($lines as $i => $line) {
                 // "● "Anomaly Rumble" Limited-Time Event", then its lines, until the next one or "7. Other Updates"
                 if (preg_match('/^(?:●|\d+\.)\s*(.+)$/u', $line, $match)) {
                     $name = str_starts_with($line, '●') ? self::findName($match[1]) : null;
                 } elseif ($name !== null && ($text = NoticeText::after([$line], self::PERIOD_HEADINGS)) !== null) {
-                    $item = $this->createItem($name, $text);
+                    $item = $this->createItem($name, $text, NoticeText::after(array_slice($lines, $i + 1, 2), 'Details'));
                     // The notice of the event is newer. An event that comes back does not overlap
                     $items[] = $item !== null && array_any($own, static fn (TimelineItem $other): bool => $other->name === $item->name && $other->overlaps($item->start, $item->end)) ? null : $item;
                     $name = null;
@@ -107,11 +107,11 @@ class NteEventReader implements TimelineReaderInterface
         )), $items);
     }
 
-    private function createItem(string $name, string $text, ?string $imageUrl = null): ?TimelineItem
+    private function createItem(string $name, string $text, ?string $description, ?string $imageUrl = null): ?TimelineItem
     {
         $period = $this->parser->parse($text, $name);
 
-        return $period !== null ? new TimelineItem(TimelineKind::Event, $period->keyOf($name), $name, $period->start, $period->end, imageUrl: $imageUrl) : null;
+        return $period !== null ? new TimelineItem(TimelineKind::Event, $period->keyOf($name), $name, $period->start, $period->end, imageUrl: $imageUrl, description: $description) : null;
     }
 
     /**

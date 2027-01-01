@@ -42,8 +42,31 @@ class PullItemIconUrlBuilder
             return $rows;
         }
 
+        return $this->addUrls($rows, fn (array $row): ?string => $this->buildRowPath($gameService, $row));
+    }
+
+    /**
+     * enrichPullRows() for the callers that know the game, not its game service.
+     *
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function enrichPullRowsByGameBiz(string $gameBiz, array $rows): array
+    {
+        return $this->addUrls($rows, fn (array $row): ?string => $this->buildRowPathByGameBiz($gameBiz, $row));
+    }
+
+    /**
+     * @param array<int, array<string, mixed>>        $rows
+     * @param \Closure(array<string, mixed>): ?string $buildPath
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function addUrls(array $rows, \Closure $buildPath): array
+    {
         foreach ($rows as &$row) {
-            $path = $this->buildRowPath($gameService, $row);
+            $path = $buildPath($row);
             $row['icon_url'] = $path !== null ? $this->cacheManager->getBrowserPath($path, self::FILTER_NAME) : null;
             $row['preview_url'] = $path !== null ? $this->cacheManager->getBrowserPath($path, self::PREVIEW_FILTER_NAME) : null;
         }

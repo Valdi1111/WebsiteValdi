@@ -19,6 +19,7 @@ export default {
         defaults: {
             skport_check_in: true,
             skport_missed_check_in: true,
+            code_redeem: true,
             stamina_check: false,
             stamina_threshold: -1,
             dailies_check: false,

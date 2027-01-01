@@ -4,19 +4,18 @@ namespace App\Tests\KurogamesBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\GamesBundle\Exception\RedeemCodesException;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Service\Code\ManualCodeNotifier;
+use App\GamesBundle\Service\Code\RedeemCodeNotifier;
 use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
-use App\KurogamesBundle\Exception\KurogamesException;
-use App\KurogamesBundle\Exception\KurogamesUnavailableException;
 use App\KurogamesBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\KurogamesBundle\Message\Profile\CodeRedeemProfileMessage;
 use App\KurogamesBundle\MessageHandler\Batch\CodeRedeemBatchHandler;
 use App\KurogamesBundle\MessageHandler\Profile\CodeRedeemProfileHandler;
 use App\KurogamesBundle\Repository\KurogamesGameProfileRepository;
-use App\KurogamesBundle\Service\Code\RedeemCodeNotifier;
 use App\KurogamesBundle\Service\WutheringWavesService;
 use App\Tests\GamesBundle\GamesNotifierTestTrait;
 use PHPUnit\Framework\TestCase;
@@ -79,7 +78,7 @@ class CodeRedeemHandlersTest extends TestCase
             $this->sent[] = [array_map(fn (array $recipient): int => $this->userIds[$recipient[0]], $recipients), $embed];
         });
 
-        $this->notifier = new RedeemCodeNotifier($client, $this->cache, new ManualCodeNotifier($notifier, new GameProfileEmbedFactory(new MockClock('2026-11-28 18:00:00', 'UTC'))));
+        $this->notifier = new RedeemCodeNotifier($client, new ManualCodeNotifier($notifier, new GameProfileEmbedFactory(new MockClock('2026-11-28 18:00:00', 'UTC'))));
     }
 
     private function profile(int $id): KurogamesGameProfile
@@ -109,7 +108,7 @@ class CodeRedeemHandlersTest extends TestCase
 
         $game = $this->game;
 
-        return new CodeRedeemBatchHandler($repository, new ServiceLocator(['wuwa' => static fn (): WutheringWavesService => $game]), $this->notifier, new NullLogger());
+        return new CodeRedeemBatchHandler($repository, new ServiceLocator(['wuwa' => static fn (): WutheringWavesService => $game]), $this->notifier, $this->cache, new NullLogger());
     }
 
     /**
@@ -142,18 +141,12 @@ class CodeRedeemHandlersTest extends TestCase
     {
         $this->answers = [['status' => 'Not Found', 'error' => 'unknown game'], new MockResponse('{"status":"Not Found"}', ['http_code' => 404]), new MockResponse('', ['error' => 'timeout'])];
 
-        try {
-            $this->notifier->fetchCodes($this->game);
-            $this->fail('An object is not a list of codes.');
-        } catch (KurogamesException $e) {
-            $this->assertNotInstanceOf(KurogamesUnavailableException::class, $e);
-        }
-
-        foreach ([1, 2] as $ignored) {
+        foreach (['malformed data', 'could not be reached', 'could not be reached'] as $reason) {
             try {
                 $this->notifier->fetchCodes($this->game);
-                $this->fail('An HTTP or transport error must be thrown.');
-            } catch (KurogamesUnavailableException) {
+                $this->fail('An answer without a list of codes must be thrown.');
+            } catch (RedeemCodesException $e) {
+                $this->assertStringContainsString($reason, $e->getMessage());
             }
         }
     }
@@ -268,7 +261,7 @@ class CodeRedeemHandlersTest extends TestCase
         $game = $this->game;
 
         $handler = new CodeRedeemProfileHandler($repository, new ServiceLocator(['wuwa' => static fn (): WutheringWavesService => $game]), new NullLogger(), $this->createStub(GamesNotifier::class));
-        $handler->setRedeemCodeNotifier($this->notifier);
+        $handler->setRedeemCodeNotifier($this->notifier, $this->cache);
 
         $this->answers = [[self::GIFT], [self::GIFT], new MockResponse('', ['http_code' => 503])];
         $handler(new CodeRedeemProfileMessage(4));
@@ -276,7 +269,7 @@ class CodeRedeemHandlersTest extends TestCase
         $this->assertSame([[4]], array_column($this->sent, 0));
 
         // Source down: thrown, so Messenger retries the message
-        $this->expectException(KurogamesUnavailableException::class);
+        $this->expectException(RedeemCodesException::class);
         $handler(new CodeRedeemProfileMessage(4));
     }
 }

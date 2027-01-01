@@ -17,7 +17,7 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
 /**
- * Perfect World game profiles have no automations: only "active" and the pulls import reminder are writable.
+ * The writable fields of a Perfect World game profile are "active", the code notification and the pulls import reminder.
  * The pull tracker is fed by manual imports only (no sync).
  */
 class PerfectworldGameProfileNormalizer extends AbstractGameProfileNormalizer

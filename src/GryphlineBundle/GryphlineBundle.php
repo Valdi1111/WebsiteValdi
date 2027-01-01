@@ -3,6 +3,7 @@
 namespace App\GryphlineBundle;
 
 use App\GamesBundle\DependencyInjection\GameTasksConfiguration;
+use App\GryphlineBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\GryphlineBundle\Message\Batch\DailiesReminderBatchMessage;
 use App\GryphlineBundle\Message\Batch\PullsReminderBatchMessage;
 use App\GryphlineBundle\Message\Batch\AkeCatalogUpdateMessage;
@@ -61,6 +62,7 @@ class GryphlineBundle extends AbstractBundle
         // 1. Global tasks
         GameTasksConfiguration::addTaskNode($tasksNode, 'skport_check_in', SkportCheckInBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'skport_missed_check_in', SkportMissedCheckInBatchMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'code_redeem', CodeRedeemBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'stamina', StaminaCheckBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'sync_pulls', SyncPullsBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'pulls_reminder', PullsReminderBatchMessage::class);

@@ -65,8 +65,13 @@ class ManualCodeNotifier
         $sent = 0;
         foreach ($groups as $group) {
             $users = array_map(static fn (GameProfileInterface $profile): User => $profile->getAccount()->getUser(), $group['profiles']);
+            // The icon of a profile can be the avatar of its player (Neverness to Everness): not for the others to see
+            $sharesIcon = count(array_unique(array_map(static fn (GameProfileInterface $profile): ?string => $profile->getIconUrl(), $group['profiles']))) === 1;
             foreach (array_chunk($group['codes'], self::MAX_CODES_PER_NOTIFICATION) as $chunk) {
                 $embed = $this->embedFactory->createForGame($group['profiles'][0], 'Code Redeem', self::describe($chunk, $instructions));
+                if (!$sharesIcon) {
+                    $embed->setFooterIconUrl($group['profiles'][0]->getProviderIconUrl());
+                }
                 foreach ($chunk as $code) {
                     // As code: a tap copies it on Telegram
                     self::addCode($embed, $code, sprintf('`%s`', $code->code));
@@ -86,16 +91,17 @@ class ManualCodeNotifier
      * the page where the player redeems each code.
      *
      * @param list<RedeemCode> $codes
+     * @param string|null      $redemptionLink null for a game without such a page
      *
      * @return int number of messages
      */
-    public function notifyProfile(CacheItemPoolInterface $cache, GameProfileInterface $profile, array $codes, string $instructions, string $redemptionLink): int
+    public function notifyProfile(CacheItemPoolInterface $cache, GameProfileInterface $profile, array $codes, string $instructions, ?string $redemptionLink = null): int
     {
         $sent = 0;
         foreach (array_chunk($this->findNewCodes($cache, $profile, $codes), self::MAX_CODES_PER_NOTIFICATION) as $chunk) {
             $embed = $this->embedFactory->create($profile, 'Code Redeem', self::describe($chunk, $instructions));
             foreach ($chunk as $code) {
-                self::addCode($embed, $code, sprintf('[%1$s](%2$s?code=%1$s)', $code->code, $redemptionLink));
+                self::addCode($embed, $code, $redemptionLink === null ? sprintf('`%s`', $code->code) : sprintf('[%1$s](%2$s?code=%1$s)', $code->code, $redemptionLink));
             }
 
             $this->notificationService->sendToUser($profile->getAccount()->getUser(), $embed);

@@ -2,7 +2,7 @@
 
 The **`GryphlineBundle`** manages full integration with the **Gryphline / SKPort** platform for **Arknights: Endfield** (`game_id = 3`, `game_biz = endfield`).
 
-It supports direct login with Gryphline credentials (including GeeTest v4 captcha handling) or via `ACCOUNT_TOKEN`, automatic OAuth session negotiation with `HMAC-SHA256` cryptographic signing (`SkportSignerService`), daily SKPort auto check-in, Stamina (Sanity), dailies and weeklies reminders, automatic pull history synchronization (Headhunting) with real-time Mercure progress tracking, and an extensible pipeline for third-party backup imports.
+It supports direct login with Gryphline credentials (including GeeTest v4 captcha handling) or via `ACCOUNT_TOKEN`, automatic OAuth session negotiation with `HMAC-SHA256` cryptographic signing (`SkportSignerService`), daily SKPort auto check-in, automatic redemption of the codes, Stamina (Sanity), dailies and weeklies reminders, automatic pull history synchronization (Headhunting) with real-time Mercure progress tracking, and an extensible pipeline for third-party backup imports.
 
 ---
 
@@ -14,6 +14,7 @@ It supports direct login with Gryphline credentials (including GeeTest v4 captch
 | **`ACCOUNT_TOKEN` Login** | ✅ | Manual token entry (e.g. extracted from the SKPort `ACCOUNT_TOKEN` cookie) |
 | **Account Deduplication & Safe Re-login** | ✅ | Keyed by `account_uid` (`hgId`), updates existing accounts and prevents account mismatches on re-login |
 | **SKPort Auto Check-In & Missed Check-In** | ✅ | Automated daily SKPort reward claim, and an afternoon missed check-in that claims a reward still unclaimed |
+| **Automatic code redemption** | ✅ | New codes are redeemed once per profile, with a notification of the rewards; also on request with the chat command `/redeem` (§ 3.1) |
 | **Stamina Reminder** | ✅ | Continuous monitoring (every 30 min) with customizable threshold (max cap: `360`) |
 | **Dailies Reminder** | ✅ | Daily check at 21:00 (server local time) for *Daily Activation* (`100/100`) |
 | **Weeklies Reminder** | ✅ | Weekly check every Sunday at 12:00 (server local time) for *Weekly Mission* |
@@ -28,6 +29,7 @@ Both background **MessageHandlers** and `GryphlineGameProfileNormalizer` inspect
 | :--- | :--- | :--- | :--- | :--- |
 | `GameInterface` | `GryphlineBundle` | — | — | Base contract for a Gryphline/SKPort game service (`getGameId()`, `getGameBiz()`, `getGameName()`, `getIcon()`, `getLogger()`, `getSkportUtils()`). |
 | `HasCheckInInterface` | `GryphlineBundle` | `CheckInTrait` | `skportCheckIn`, `skportMissedCheckIn` | The game supports signed daily check-in on SKPort (`/web/v1/game/{biz}/attendance`), enabling **Auto Check-In** and **Missed Check-In**. |
+| `HasCodeRedemptionInterface` | `GryphlineBundle` | — | `codeRedeem` | The site redeems the codes of the game: `redeemCode()`. It extends `HasCodeNotificationsInterface` of the GamesBundle (`getRedeemCodesPath()`, `getRedeemCodeInstructions()`), for the codes left to the player. |
 | `HasNotesInterface` | `GamesBundle` | `NotesTrait` | — | The game exposes the *Real-Time Card Detail* endpoint (`/api/v1/game/{biz}/card/detail`) on SKPort to read live profile data (`ArknightsEndfieldNotes`). |
 | `HasStaminaInterface` | `GamesBundle` | `NotesTrait` | `staminaCheck`, `staminaThreshold` | The game exposes real-time Stamina/Sanity and full recovery timestamp, enabling **Stamina Reminder**. |
 | `HasDailiesInterface` | `GamesBundle` | `NotesTrait` | `dailiesCheck` | The game exposes daily progress (*Daily Activation* `100/100`), enabling the regional **Dailies Reminder**. |
@@ -45,7 +47,7 @@ Each Gryphline account (`GryphlineAccount`) belongs to a platform user and is un
 - **Session badge**: the SKPort session (`session_cred`, assumed 45-minute TTL) is renewed on demand by the operations that call `zonai.skport.com` (profile sync, check-in, notes), so an expired session is normal. The account card shows "Session Active" with the last renewal (`last_token_refreshed_at`), or "Session Refresh Failed" when `token_refresh_failed` is set. Pull sync uses the account token directly (`getEndfieldU8Token()`) but keeps the flag consistent: a token rejected by the Endfield grant sets `token_refresh_failed`, and a flagged account renews its SKPort session first (verifying token and identity, clearing the flag on success) so the pulls of another Gryphline account are never imported.
 - **Outages are not failures**: no network, DNS errors, timeouts, HTTP 5xx/429 or a body that is not JSON raise `SkportUnavailableException` (`502 Gryphline could not be reached`) and leave `token_refresh_failed` untouched, in the session refresh, the pasted-token check and the pull sync. Only a refusal from Gryphline/SKPort (`status`/`code` ≠ 0, an identity mismatch) flags the account. The exception carries no previous exception, because transport errors quote the request URL, which can contain the token.
 - **Token refresh**: `SkportAuthService::getOrRefreshCredentials()` never moves an account to another identity. If the token now returns a different `hgId`, `account_uid` is kept, the account is flagged `token_refresh_failed` and a `SkportAuthException` is thrown, so the user has to log in again.
-- **Session notifications**: the owner is notified (`GamesNotifier`) when `token_refresh_failed` changes, as for the other providers: "Gryphline Session Expired" the first time Gryphline refuses the token, "Gryphline Session Restored" once a renewal is accepted again (after a re-login too). `SkportAuthService` sends both, whoever asked for the session: check-in, reminders, pulls sync, status read or re-login. The flag is saved first, so a Messenger retry or the next task does not send these notifications again, and an outage never sends them. The message with the check-ins of the evening (§3) also says "session expired, log in again on the site", until the session works again. It is saved by a conditional `UPDATE` (`GryphlineAccountRepository::changeTokenRefreshFailed()`): of two workers that find the same change at the same time (stamina check and pulls sync at 01:00), only the one whose `UPDATE` changed the row notifies. A task ends quietly when Gryphline refuses the token of its account, also the first time: no retry and no failed message. The next task asks again, which is how a session that works again is found. The state is compared before and after the whole call: a pulls sync whose SKPort renewal is accepted and whose Endfield grant is refused again sends nothing.
+- **Session notifications**: the owner is notified (`GamesNotifier`) when `token_refresh_failed` changes, as for the other providers: "Gryphline Session Expired" the first time Gryphline refuses the token, "Gryphline Session Restored" once a renewal is accepted again (after a re-login too). `SkportAuthService` sends both, whoever asked for the session: check-in, reminders, code redemption, pulls sync, status read or re-login. The flag is saved first, so a Messenger retry or the next task does not send these notifications again, and an outage never sends them. The message with the check-ins of the evening (§3) also says "session expired, log in again on the site", until the session works again. It is saved by a conditional `UPDATE` (`GryphlineAccountRepository::changeTokenRefreshFailed()`): of two workers that find the same change at the same time (stamina check and pulls sync at 01:00), only the one whose `UPDATE` changed the row notifies. A task ends quietly when Gryphline refuses the token of its account, also the first time: no retry and no failed message. The next task asks again, which is how a session that works again is found. The state is compared before and after the whole call: a pulls sync whose SKPort renewal is accepted and whose Endfield grant is refused again sends nothing.
 - Account ownership on `{account}` routes is checked by the shared `GameAccountOwnerVoter` (see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)).
 - `account_token`, `session_cred` and `session_salt` are encrypted in the database when `DATABASE_ENCRYPTION_KEY` is set (see [Credentials encryption at rest](../GamesBundle/README.md#credentials-encryption-at-rest)).
 
@@ -90,7 +92,28 @@ Two scheduled tasks handle daily check-in for *Arknights: Endfield* (`/web/v1/ga
 
 **Status read**: `HasCheckInStatusInterface::getCheckInStatus()` reads `GET /web/v1/game/endfield/attendance` only, never the claim, for the status views (with the same session renewal on a 401); the answer is cached 10 minutes per profile (`gryphline.check_in_status.cache`) and deleted by `checkIn()` once the reward is claimed or found claimed.
 
-**Run a task now**: `php bin/console gryphline:task [<task>]` runs any scheduled task by hand (check-in, stamina, reminders, pulls sync, catalog), as the scheduler does for every eligible profile or, with `--profile-id`, for given profiles whatever their settings. `--list` shows the tasks, `--region` limits a regional task, `--sync` handles the messages in the console instead of queuing them (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
+**Run a task now**: `php bin/console gryphline:task [<task>]` runs any scheduled task by hand (check-in, codes, stamina, reminders, pulls sync, catalog), as the scheduler does for every eligible profile or, with `--profile-id`, for given profiles whatever their settings. `--list` shows the tasks, `--region` limits a regional task, `--sync` handles the messages in the console instead of queuing them (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
+
+### 3.1 Redeem codes
+
+The `code_redeem` task (every 15 minutes) reads the active codes of `https://api.ennead.cc/codes/endfield` (`RedeemCodeNotifier` of the GamesBundle) and redeems the new ones for the active profiles with `codeRedeem` on (default on).
+
+**Call**: `POST https://game-hub.gryphline.com/giftcode/api/redeem {channelId, code, confirm, platform, serverId, token}`, the one of the redemption page of the game. The token is the `u8_token` of the pulls sync (§ 5.1). Every answer seen was HTTP 200 with `{code, msg, data}`, and `GiftCodeOutcome` decides what to do:
+
+| Outcome | Codes | What the site does |
+| :--- | :--- | :--- |
+| Redeemed | `0` | Remembers the code and notifies it with its rewards |
+| Useless | `11000`, `11003` and `11007` unknown, `11004` expired, `11005` and `11010` already used by the player, `13001` to `13003` over the limit | Remembers the code, without a message |
+| By hand | `11002` needs a confirmation, `11008`, `11009` and `11011` for another channel or platform (the site always declares Windows and channel 6), `12001` character not verified, `12003` and `12004` requirements not met, every answer that is not in this table | Remembers the code and notifies it with the reason and where to redeem it in game |
+| Later | `11006` not started, `12002` and `13005` busy, `15001` too many attempts | Tries again at the next run. After `15001` no other code of the profile is sent |
+
+- **Once per code and per profile**: `processed_{profile}_{code}` in `gryphline.code_notifications.cache`, which never expires. Clearing the pool sends every active code to Gryphline again, which answers "already used".
+- **Left to the player**: a code "by hand" is remembered only after its message has left. For a player that no notification can reach it is remembered for a day, then sent again.
+- **Lost login**: the new codes are notified once per profile to redeem by hand (`ManualCodeNotifier`). They are not remembered as processed, so the site redeems them when the session works again. An account with `token_refresh_failed` is not sent to Gryphline, and a login refused here is not asked again for a day, unless the player logs in again. Without this pause, a renewal of the SKPort session that still works would clear the flag, and the player would get "Session Expired" and "Session Restored" all day.
+- **Pace**: two seconds after each code, ten codes per profile and run. The limit of Gryphline is not known.
+- **On request**: the chat command `/redeem` (`GryphlineCodeRedeemer`) sends a code also when it is remembered, and answers with the message of Gryphline.
+- **Batch only**: `gryphline:task code_redeem` takes no `--profile-id`.
+- **Measured on 2027-01-01**: an invented code answered `11003`, an expired one `11004`, used ones `11005`, and a false token `12001`. A successful redemption was not seen: the test account had no active code left to redeem.
 
 ---
 
@@ -123,10 +146,10 @@ Regional tasks run according to the profile's server timezone (`US_EU` → `Euro
 Unlike games requiring manual URL extraction from local PC cache files, **Arknights: Endfield** in `GryphlineBundle` supports **100% automatic synchronization** of gacha history directly from the stored `accountToken`, persisting records in `gryphline_pull` (`GryphlinePull`).
 
 ### 5.1 Webview Authentication Flow (`u8_token`)
-When a pull sync begins, `SkportAuthService::getEndfieldU8Token()` executes a dedicated OAuth chain:
+When a pull sync or a code redemption (§ 3.1) begins, `SkportAuthService::getEndfieldU8Token()` executes a dedicated OAuth chain:
 1. Requests an Endfield-specific OAuth Grant Token (`POST /user/oauth2/v2/grant` with `appCode: 3dacefa138426cfe` and `type: 1`).
 2. Queries `GET https://binding-api-account-prod.gryphline.com/account/binding/v1/binding_list` to find the `binding.uid` matching the profile's `roleId` (`gameUid`).
-3. Exchanges `binding.uid` at `POST /account/binding/v1/u8_token_by_uid` to obtain a temporary **`u8_token`** valid for the game record webview APIs.
+3. Exchanges `binding.uid` at `POST /account/binding/v1/u8_token_by_uid` to obtain a temporary **`u8_token`** valid for the game record webview APIs and for the redemption of the codes.
 
 ### 5.2 Supported Banners, Pagination & Async Queue (`gryphline_pulls`)
 Using `u8_token`, the async worker `SyncPullsPageProfileHandler` (on the dedicated **`gryphline_pulls`** Messenger transport) downloads `seq_id`-paginated records from `https://ef-webview.gryphline.com/api/record/char` and `/api/record/weapon`, the same calls as the official record page, denormalizes them into `GryphlinePullItem` DTOs, and maps them to `GryphlinePull` via `Symfony\Component\ObjectMapper`. One message stream per `getSyncStreams()` entry; a stream may feed several banner groups (`getSyncStreamBanners()`), all realigned on its last page:

@@ -4,6 +4,7 @@ namespace App\PerfectworldBundle\Service;
 
 use App\GamesBundle\Model\Game\GachaBannerConfig;
 use App\GamesBundle\Model\Game\GachaConfig;
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\GamesBundle\Model\Game\HasManualPullsInterface;
 use App\GamesBundle\Model\Game\RarityConfig;
 use App\GamesBundle\Model\Game\RarityTierConfig;
@@ -15,7 +16,7 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 
 #[AutoconfigureTag(name: 'perfectworld.game.biz', attributes: ['key' => self::GAME_BIZ])]
 #[AutoconfigureTag(name: 'perfectworld.game.id', attributes: ['key' => self::GAME_ID])]
-class NevernessToEvernessService implements GameInterface, HasPullTrackerInterface, HasManualPullsInterface
+class NevernessToEvernessService implements GameInterface, HasPullTrackerInterface, HasManualPullsInterface, HasCodeNotificationsInterface
 {
     public const int GAME_ID = 1;
     public const string GAME_BIZ = 'nte';
@@ -121,5 +122,15 @@ class NevernessToEvernessService implements GameInterface, HasPullTrackerInterfa
         return self::isBoardBanner($bannerKey)
             ? ['plural' => 'Rolls', 'singular' => 'Roll']
             : ['plural' => 'Arcs', 'singular' => 'Arc'];
+    }
+
+    public function getRedeemCodesPath(): string
+    {
+        return '/codes/nte';
+    }
+
+    public function getRedeemCodeInstructions(): string
+    {
+        return 'Redeem in game: phone menu → "…" next to the player card → Redeem Code. The codes are case-sensitive.';
     }
 }

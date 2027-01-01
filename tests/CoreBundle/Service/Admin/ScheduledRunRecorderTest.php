@@ -7,6 +7,7 @@ use App\CoreBundle\Model\Admin\ScheduledRunView;
 use App\CoreBundle\Model\Admin\ScheduledTaskView;
 use App\CoreBundle\Service\Admin\ScheduledRunRecorder;
 use App\CoreBundle\Service\Admin\ScheduledTaskManager;
+use App\GryphlineBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\GryphlineBundle\Message\Batch\DailiesReminderBatchMessage;
 use App\GryphlineBundle\Message\Batch\SkportMissedCheckInBatchMessage;
 use App\GryphlineBundle\Message\Batch\StaminaCheckBatchMessage;
@@ -141,7 +142,7 @@ class ScheduledRunRecorderTest extends KernelTestCase
 
         // The tasks due at 14:00 are in the queue (21:00 in the SEA region), and no worker ran them yet
         $this->assertSame(
-            [SkportMissedCheckInBatchMessage::class, StaminaCheckBatchMessage::class, DailiesReminderBatchMessage::class],
+            [SkportMissedCheckInBatchMessage::class, CodeRedeemBatchMessage::class, StaminaCheckBatchMessage::class, DailiesReminderBatchMessage::class],
             array_map(static fn (Envelope $envelope): string => $envelope->getMessage()::class, self::getQueuedMessages('gryphline')),
         );
         $lastRuns = static fn (): array => array_filter(array_map(static fn (ScheduledTaskView $task): ?ScheduledRunView => $task->lastRun, self::manager()->getViews()));
@@ -149,7 +150,7 @@ class ScheduledRunRecorderTest extends KernelTestCase
 
         self::consumeQueuedMessages('gryphline');
 
-        $this->assertCount(3, $lastRuns());
+        $this->assertCount(4, $lastRuns());
         $this->assertSame('succeeded', self::task(SkportMissedCheckInBatchMessage::class)->lastRun?->status);
         $this->assertSame('succeeded', self::task(StaminaCheckBatchMessage::class)->lastRun?->status);
         $this->assertSame('succeeded', self::task(DailiesReminderBatchMessage::class, 'SEA')->lastRun?->status);

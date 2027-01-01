@@ -44,7 +44,7 @@ class GameProfileEmbedFactory
     /**
      * The embed without the player, for a message about the game that several users read.
      *
-     * @param GameProfileInterface $profile any profile of the game: only the name and the icon of the game are read
+     * @param GameProfileInterface $profile any profile of the game: only the name of the game and the icon of the profile are read
      */
     public function createForGame(GameProfileInterface $profile, string $title, ?string $description = null): UniversalEmbed
     {

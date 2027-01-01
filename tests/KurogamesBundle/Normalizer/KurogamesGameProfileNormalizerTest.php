@@ -115,6 +115,6 @@ class KurogamesGameProfileNormalizerTest extends TestCase
 
         $account = (new KurogamesAccount())->setAutoToken('AUTO-TOKEN')->setAccessToken('ACCESS-TOKEN');
         $this->assertTrue($normalizer->supportsNormalization($account));
-        $this->assertSame(['id' => 1, 'email' => 'player@example.com', 'token_refresh_failed' => false, 'has_token' => true, 'can_redeem_codes' => true], $normalizer->normalize($account));
+        $this->assertSame(['id' => 1, 'email' => 'player@example.com', 'token_refresh_failed' => false, 'has_token' => true], $normalizer->normalize($account));
     }
 }

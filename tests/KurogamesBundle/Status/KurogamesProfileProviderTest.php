@@ -3,6 +3,7 @@
 namespace App\Tests\KurogamesBundle\Status;
 
 use App\CoreBundle\Entity\User;
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\GamesBundle\Model\Game\HasDailiesInterface;
 use App\GamesBundle\Model\Game\HasStaminaInterface;
 use App\GamesBundle\Model\Game\HasWeekliesInterface;
@@ -10,7 +11,6 @@ use App\GamesBundle\Model\Profile\ProfileSetting;
 use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
 use App\KurogamesBundle\Model\Game\GameInterface;
-use App\KurogamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\KurogamesBundle\Model\RuntimeAccountData;
 use App\KurogamesBundle\Repository\KurogamesAccountRepository;
 use App\KurogamesBundle\Repository\KurogamesGameProfileRepository;

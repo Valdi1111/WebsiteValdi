@@ -78,6 +78,9 @@ class GryphlineGameProfile implements PullsReminderProfileInterface
     #[ORM\Column(options: ["default" => "1"])]
     private ?bool $skportMissedCheckIn = true;
 
+    #[ORM\Column(options: ["default" => "1"])]
+    private ?bool $codeRedeem = true;
+
     #[ORM\Column(options: ["default" => "0"])]
     private ?bool $staminaCheck = false;
 
@@ -319,6 +322,17 @@ class GryphlineGameProfile implements PullsReminderProfileInterface
     public function setSkportMissedCheckIn(?bool $skportMissedCheckIn): static
     {
         $this->skportMissedCheckIn = $skportMissedCheckIn;
+        return $this;
+    }
+
+    public function isCodeRedeem(): ?bool
+    {
+        return $this->codeRedeem;
+    }
+
+    public function setCodeRedeem(bool $codeRedeem): static
+    {
+        $this->codeRedeem = $codeRedeem;
         return $this;
     }
 

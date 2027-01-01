@@ -9,6 +9,8 @@ use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Service\Code\ManualCodeNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
+use App\PerfectworldBundle\Entity\PerfectworldAccount;
+use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
 use App\Tests\GamesBundle\GamesNotifierTestTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -182,5 +184,26 @@ class ManualCodeNotifierTest extends TestCase
         $embed = $this->sent[0][1];
         $this->assertSame(["[A](https://example.com/gift?code=A)\nCrystal x30", "[B](https://example.com/gift?code=B)\nCrystal x30"], self::codeFields($embed));
         $this->assertStringContainsString('Captain1', (string) $embed->getFields()[0]->getValue());
+    }
+
+    public function testASharedMessageNeverShowsTheAvatarOfAPlayer(): void
+    {
+        // The icon of an NTE profile is the avatar that the player chose, and the game has no icon of its own
+        $profile = static function (int $id, string $avatar): PerfectworldGameProfile {
+            $profile = new PerfectworldGameProfile()
+                ->setAccount(new PerfectworldAccount()->setUser(new User()->setDiscordUserId('u' . $id)))
+                ->setGameName('Neverness to Everness')
+                ->setGameUid('50000000' . $id)
+                ->setIconUrl($avatar);
+            new \ReflectionProperty(PerfectworldGameProfile::class, 'id')->setValue($profile, $id);
+
+            return $profile;
+        };
+
+        $this->assertSame(1, $this->notifier->notifyProfiles($this->cache, [$profile(1, 'https://example.com/a.png'), $profile(2, 'https://example.com/b.png')], self::codes('A'), 'Redeem it in game.'));
+
+        $this->assertSame(['u1', 'u2'], $this->sent[0][0]);
+        $this->assertSame('Neverness to Everness', $this->sent[0][1]->getFooterText());
+        $this->assertNull($this->sent[0][1]->getFooterIconUrl());
     }
 }

@@ -37,6 +37,23 @@ export default function ProfileSettingsSections({ supports, hasAny, isProfileAct
             </>
         )}
 
+        {/* Redeem codes */}
+        {supports("code_redeem") && (
+            <>
+                <Divider titlePlacement="start">
+                    <strong>Redeem Codes</strong>
+                </Divider>
+                <SettingRow
+                    label="Auto Code Redemption"
+                    description="Redeem new codes automatically and send a notification with the rewards"
+                >
+                    <Form.Item name="code_redeem" valuePropName="checked" noStyle>
+                        <Switch disabled={!isProfileActive} />
+                    </Form.Item>
+                </SettingRow>
+            </>
+        )}
+
         {/* Stamina & Expeditions */}
         {hasAny("stamina_check", "stamina_threshold") && (
             <>

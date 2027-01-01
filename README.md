@@ -15,8 +15,8 @@ Each functional domain is isolated into its own **Symfony Bundle** under [`src/`
 | `books.<domain>` | [`BooksBundle`](src/BooksBundle) | E-Book library, shelves, in-browser EPUB reader (`foliate-js`), notes & file manager |
 | `games.<domain>` | [`GamesBundle`](src/GamesBundle) | Unified games frontend (a dashboard with the live status of every game profile, then one tab per provider) and code shared by game provider bundles |
 | *(`games.<domain>` → HoYoverse tab)* | [`HoyoverseBundle`](src/HoyoverseBundle) | HoYoLAB automation, check-in, promo code redemption, notes/endgame reminders, Diary & Pulls Tracker |
-| *(`games.<domain>` → Gryphline tab)* | [`GryphlineBundle`](src/GryphlineBundle) | Gryphline/SKPort automation (Arknights: Endfield), check-in, reminders & Headhunting Pulls |
-| *(`games.<domain>` → Perfect World tab)* | [`PerfectworldBundle`](src/PerfectworldBundle) | Perfect World account login & profiles (Neverness to Everness) with a Pulls Tracker fed by nte-exporter imports |
+| *(`games.<domain>` → Gryphline tab)* | [`GryphlineBundle`](src/GryphlineBundle) | Gryphline/SKPort automation (Arknights: Endfield), check-in, code redemption, reminders & Headhunting Pulls |
+| *(`games.<domain>` → Perfect World tab)* | [`PerfectworldBundle`](src/PerfectworldBundle) | Perfect World account login, profiles & code notifications (Neverness to Everness) with a Pulls Tracker fed by nte-exporter imports |
 | *(`games.<domain>` → Elementa Games tab)* | [`ElementagamesBundle`](src/ElementagamesBundle) | Elementa Games account login & profiles (Silver Palace), weekly session keep-alive, code redemption & redemption history, pull tracker (silver-palace-exporter imports) |
 | *(`games.<domain>` → Kuro Games tab)* | [`KurogamesBundle`](src/KurogamesBundle) | Kuro Games account login, reminders & code notifications (Wuthering Waves) with a Convene Tracker fed by the history URL and wuwatracker imports |
 | `manga.<domain>` | [`MangaBundle`](src/MangaBundle) | Manga and manhwa libraries: reader for the volumes and the chapters in `.cbz`, `.zip` and folders of images, metadata and new volumes from MangaBaka |
@@ -90,7 +90,7 @@ Automation and tracking suite for **Genshin Impact**, **Honkai: Star Rail**, **Z
 ### 5. [`GryphlineBundle`](src/GryphlineBundle) — Gryphline / SKPort Ecosystem
 Automation and tracking suite for **Arknights: Endfield** on Gryphline / SKPort ([full guide](src/GryphlineBundle/README.md)):
 - **Authentication & Request Signing:** direct email/password login (GeeTest v4) or `ACCOUNT_TOKEN`, 3-step OAuth token exchange, and `HMAC-SHA256` request signing (`SkportSignerService`).
-- **Automations & Reminders:** daily SKPort auto check-in, Stamina (Sanity) monitoring with configurable thresholds, regional Dailies/Weeklies reminders, and a notification when the SKPort session is lost and when it works again.
+- **Automations & Reminders:** daily SKPort auto check-in, Stamina (Sanity) monitoring with configurable thresholds, regional Dailies/Weeklies reminders, automatic redemption of new codes, and a notification when the SKPort session is lost and when it works again.
 - **Headhunting Pulls Tracker:** 1-click manual and scheduled nightly pull history synchronization via `u8_token` for Character and Weapon Headhunting banners.
 
 ---
@@ -99,6 +99,7 @@ Automation and tracking suite for **Arknights: Endfield** on Gryphline / SKPort 
 Account and pull tracking for **Neverness to Everness** ([full guide](src/PerfectworldBundle/README.md)):
 - **Authentication:** Perfect World Games login with email + one-time code (no password, no captcha) or a token pasted from the NTE website, with token expiry tracking.
 - **Profiles:** game roles (UID, nickname, level, server, avatar) synced from the account.
+- **Notifications:** new redeem codes (redeemed in game) and a reminder to import the pulls.
 - **Pulls Tracker:** multi-file import of [nte-exporter](https://github.com/RishiMenon2004/nte-exporter) exports with automatic repair of old exporter files, board/Arc pity rules and an item catalog/icons built from the NTE_Assets datamine.
 
 ---

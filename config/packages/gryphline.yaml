@@ -7,6 +7,8 @@ gryphline:
             cron: '0 20 * * *'
         skport_missed_check_in:
             cron: '0 14 * * *'
+        code_redeem:
+            cron: '*/15 * * * *'
         stamina:
             cron: '*/30 * * * *'
         dailies_reminder:

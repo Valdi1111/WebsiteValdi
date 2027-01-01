@@ -11,3 +11,7 @@ cache:
         perfectworld.nte_catalog.cache:
             adapter: cache.adapter.filesystem
             default_lifetime: 0
+        # Redeem codes already notified per game profile: never expire, some codes stay active for years
+        perfectworld.code_notifications.cache:
+            adapter: cache.adapter.filesystem
+            default_lifetime: 0

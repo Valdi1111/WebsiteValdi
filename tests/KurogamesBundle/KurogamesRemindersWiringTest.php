@@ -2,8 +2,9 @@
 
 namespace App\Tests\KurogamesBundle;
 
+use App\KurogamesBundle\MessageHandler\Batch\CodeRedeemBatchHandler;
 use App\KurogamesBundle\MessageHandler\Batch\TokenRefreshBatchHandler;
-use App\KurogamesBundle\Service\Code\RedeemCodeNotifier;
+use App\KurogamesBundle\MessageHandler\Profile\CodeRedeemProfileHandler;
 use App\KurogamesBundle\Service\WutheringWavesService;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\AbstractAdapter;
@@ -30,8 +31,9 @@ class KurogamesRemindersWiringTest extends KernelTestCase
         $container = static::getContainer();
         $pool = $container->get('kurogames.code_notifications.cache');
 
-        $this->assertSame($pool, (new \ReflectionProperty(RedeemCodeNotifier::class, 'cache'))->getValue($container->get(RedeemCodeNotifier::class)));
-        $this->assertSame($pool, (new \ReflectionProperty(TokenRefreshBatchHandler::class, 'cache'))->getValue($container->get(TokenRefreshBatchHandler::class)));
+        foreach ([CodeRedeemBatchHandler::class, CodeRedeemProfileHandler::class, TokenRefreshBatchHandler::class] as $handler) {
+            $this->assertSame($pool, (new \ReflectionProperty($handler, 'cache'))->getValue($container->get($handler)), $handler);
+        }
         // A code can stay active for years: an expiry would notify it again
         $adapter = $pool instanceof TraceableAdapter ? $pool->getPool() : $pool;
         $this->assertInstanceOf(AbstractAdapter::class, $adapter);

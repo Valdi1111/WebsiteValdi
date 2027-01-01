@@ -3648,6 +3648,34 @@
                                     "regional": false
                                 }
                             },
+                            "code_redeem": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true
+                                    },
+                                    "message_class": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": "App\\GryphlineBundle\\Message\\Batch\\CodeRedeemBatchMessage"
+                                    },
+                                    "cron": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": null
+                                    },
+                                    "regional": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "message_class": "App\\GryphlineBundle\\Message\\Batch\\CodeRedeemBatchMessage",
+                                    "cron": null,
+                                    "regional": false
+                                }
+                            },
                             "stamina": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
@@ -3828,6 +3856,12 @@
                             "skport_missed_check_in": {
                                 "enabled": true,
                                 "message_class": "App\\GryphlineBundle\\Message\\Batch\\SkportMissedCheckInBatchMessage",
+                                "cron": null,
+                                "regional": false
+                            },
+                            "code_redeem": {
+                                "enabled": true,
+                                "message_class": "App\\GryphlineBundle\\Message\\Batch\\CodeRedeemBatchMessage",
                                 "cron": null,
                                 "regional": false
                             },
@@ -9179,6 +9213,34 @@
                     "tasks": {
                         "$ref": "#/$defs/types/object_null_or_true",
                         "properties": {
+                            "code_redeem": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true
+                                    },
+                                    "message_class": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": "App\\PerfectworldBundle\\Message\\Batch\\CodeRedeemBatchMessage"
+                                    },
+                                    "cron": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": null
+                                    },
+                                    "regional": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "message_class": "App\\PerfectworldBundle\\Message\\Batch\\CodeRedeemBatchMessage",
+                                    "cron": null,
+                                    "regional": false
+                                }
+                            },
                             "catalog_update": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
@@ -9238,6 +9300,12 @@
                         },
                         "additionalProperties": false,
                         "default": {
+                            "code_redeem": {
+                                "enabled": true,
+                                "message_class": "App\\PerfectworldBundle\\Message\\Batch\\CodeRedeemBatchMessage",
+                                "cron": null,
+                                "regional": false
+                            },
                             "catalog_update": {
                                 "enabled": true,
                                 "message_class": "App\\PerfectworldBundle\\Message\\Batch\\NteCatalogUpdateMessage",

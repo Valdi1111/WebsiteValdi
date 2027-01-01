@@ -2,6 +2,7 @@
 
 namespace App\Tests\KurogamesBundle\Service;
 
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\GamesBundle\Model\Game\HasDailiesInterface;
 use App\GamesBundle\Model\Game\HasNotesInterface;
 use App\GamesBundle\Model\Game\HasStaminaInterface;
@@ -10,7 +11,6 @@ use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
 use App\KurogamesBundle\Exception\KurogamesException;
 use App\KurogamesBundle\Exception\KurogamesUnavailableException;
-use App\KurogamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\KurogamesBundle\Model\Notes\WutheringWavesNotes;
 use App\KurogamesBundle\Model\RuntimeAccountData;
 use App\KurogamesBundle\Service\KurogamesSessionService;

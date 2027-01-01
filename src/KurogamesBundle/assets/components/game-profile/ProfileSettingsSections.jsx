@@ -1,3 +1,4 @@
+import CodeNotificationSettings from "@GamesBundle/components/game-profile/CodeNotificationSettings";
 import SettingRow from "@GamesBundle/components/SettingRow";
 import ThresholdInput from "@GamesBundle/components/ThresholdInput";
 import { Divider, Form, Switch } from "antd";
@@ -9,22 +10,7 @@ import React from "react";
  */
 export default function ProfileSettingsSections({ supports, hasAny, isProfileActive }) {
     return <>
-        {/* Redeem codes */}
-        {supports("code_redeem") && (
-            <>
-                <Divider titlePlacement="start">
-                    <strong>Redeem Codes</strong>
-                </Divider>
-                <SettingRow
-                    label="New Code Notification"
-                    description="Send a notification when new redeem codes are published (codes are redeemed in game)"
-                >
-                    <Form.Item name="code_redeem" valuePropName="checked" noStyle>
-                        <Switch disabled={!isProfileActive} />
-                    </Form.Item>
-                </SettingRow>
-            </>
-        )}
+        <CodeNotificationSettings supports={supports} isProfileActive={isProfileActive} />
 
         {/* Waveplates */}
         {hasAny("stamina_check", "stamina_threshold") && (

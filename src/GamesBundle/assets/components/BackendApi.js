@@ -46,6 +46,12 @@ import axios from "axios";
  */
 
 /**
+ * Events and banners of the games of the user: only on the client of "/api".
+ *
+ * @typedef {{ get: () => Promise<axios.AxiosResponse<import("./timeline/timeline").GameTimeline[]>> }} GamesTimelineAPI
+ */
+
+/**
  * Settings of the user for every game: only on the client of "/api". `linked` tells the accounts linked in the profile.
  *
  * @typedef {{ notification_platforms: string[], check_in_notification: "always"|"problems", linked: { discord: boolean, telegram: boolean } }} GamesSettings
@@ -59,6 +65,7 @@ import axios from "axios";
  * @property {() => GamesAccountsAPI} accounts
  * @property {() => GamesGameProfilesAPI} gameProfiles
  * @property {() => GamesCodesAPI} codes
+ * @property {() => GamesTimelineAPI} timeline
  * @property {() => GamesSettingsAPI} settings
  * @property {() => GamesBundleAPI} withErrorHandling
  * @property {(messageData: any) => GamesBundleAPI} withLoadingMessage
@@ -202,6 +209,9 @@ export default function (apiUrl, { message }) {
     api._codes.history = async (accountId, gameProfileId, page = 1) =>
         axiosInstance.get(`/accounts/${accountId}/gameProfiles/${gameProfileId}/codes/history`, { params: { page } });
 
+    api._timeline = {};
+    api._timeline.get = async () => axiosInstance.get(`/timeline`);
+
     api._settings = {};
     api._settings.get = async () => axiosInstance.get(`/settings`);
     api._settings.update = async (data) => axiosInstance.put(`/settings`, data);
@@ -211,6 +221,7 @@ export default function (apiUrl, { message }) {
         accounts: () => api._accounts,
         gameProfiles: () => api._gameProfiles,
         codes: () => api._codes,
+        timeline: () => api._timeline,
         settings: () => api._settings,
         withErrorHandling: () => createProxy(
             api,

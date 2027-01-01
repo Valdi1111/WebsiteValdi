@@ -89,6 +89,15 @@ abstract class AbstractGameProfileProvider implements GameProfileProviderInterfa
         return $mode->defaultDaysBeforeEnd;
     }
 
+    /**
+     * For the games whose profiles store the time zone of their server. Where getParsedTimezone() is a key of the
+     * configured time zones, those of the reminders, the provider overrides it.
+     */
+    public function getServerTimezone(GameProfileInterface $profile): \DateTimeZone
+    {
+        return new \DateTimeZone($profile->getParsedTimezone() ?? 'UTC');
+    }
+
     public function getGames(): array
     {
         if ($this->games === null) {

@@ -200,7 +200,7 @@ The Kuro Games provider (Wuthering Waves, see the [KurogamesBundle guide](../src
 
 The Silver Palace item catalog (icons and artworks of the pulls, from sp.everness.info) is built once with `php bin/console elementagames:sp-catalog:update`, then refreshed daily by the `elementagames` schedule. Until then the pulls show initials. `php bin/console app:pulls:warmup-icons --game=sp` then generates the images of the stored pulls ahead of time ([details](PULL_ITEM_ICONS.md#6-diagnostics--cache-management)).
 
-The HoYoverse banner catalogs (rate-up flags and banner phases, from irminsul.gg) are built the same way, once, then refreshed weekly by the `hoyoverse` schedule:
+The HoYoverse banner catalogs (rate-up flags and banner phases, from irminsul.gg) are built the same way, once, then refreshed daily by the `hoyoverse` schedule:
 
 ```bash
 php bin/console hoyoverse:gi-catalog:update
@@ -213,6 +213,12 @@ The Endfield and NTE catalogs also read the irminsul.gg banner schedule (banner 
 ```bash
 php bin/console gryphline:ake-catalog:update
 php bin/console perfectworld:nte-catalog:update
+```
+
+The timeline of the games (events and banners) is empty until the `timeline_update` tasks run, at 06:30. To fill it at once, after the catalogs above:
+
+```bash
+php bin/console games:timeline:update
 ```
 
 After the release where only the worker makes the covers of the books, run `php bin/console books:covers:warmup --env=prod` once, as the deploy user, when the `library` worker runs. Until then the covers that no page had asked for are not shown ([details](../src/BooksBundle/README.md#48-making-the-images-of-the-covers-bookscoverswarmup)).

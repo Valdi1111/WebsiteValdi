@@ -4,6 +4,7 @@ namespace App\Tests\GryphlineBundle\Service\Catalog;
 
 use App\GryphlineBundle\Service\Catalog\AkeCatalog;
 use App\GryphlineBundle\Service\Catalog\AkeCatalogBuilder;
+use App\GryphlineBundle\Service\Catalog\AkeDataClient;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -50,7 +51,7 @@ final class AkeDataFixture
         $irminsul ??= new EndfieldIrminsulFixture();
 
         return new AkeCatalogBuilder(
-            $this->client(),
+            new AkeDataClient($this->client()),
             $logger ?? new NullLogger(),
             $irminsul->irminsulClient(),
             EndfieldIrminsulFixture::normalizer(),

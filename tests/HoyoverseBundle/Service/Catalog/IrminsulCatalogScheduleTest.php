@@ -27,7 +27,7 @@ use Symfony\Component\Messenger\Message\RedispatchMessage;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 
 /**
- * The weekly catalog updates run on the hoyoverse schedule and transport, like the other HoYoverse tasks.
+ * The daily catalog updates run on the hoyoverse schedule and transport, like the other HoYoverse tasks.
  */
 class IrminsulCatalogScheduleTest extends KernelTestCase
 {
@@ -36,13 +36,13 @@ class IrminsulCatalogScheduleTest extends KernelTestCase
      */
     public static function taskProvider(): iterable
     {
-        yield 'Genshin Impact' => ['gi_catalog_update', GiCatalogUpdateMessage::class, '0 6 * * 1'];
-        yield 'Honkai: Star Rail' => ['hsr_catalog_update', HsrCatalogUpdateMessage::class, '5 6 * * 1'];
-        yield 'Zenless Zone Zero' => ['zzz_catalog_update', ZzzCatalogUpdateMessage::class, '10 6 * * 1'];
+        yield 'Genshin Impact' => ['gi_catalog_update', GiCatalogUpdateMessage::class, '0 6 * * *'];
+        yield 'Honkai: Star Rail' => ['hsr_catalog_update', HsrCatalogUpdateMessage::class, '5 6 * * *'];
+        yield 'Zenless Zone Zero' => ['zzz_catalog_update', ZzzCatalogUpdateMessage::class, '10 6 * * *'];
     }
 
     #[DataProvider('taskProvider')]
-    public function testCatalogUpdateIsConfiguredWeekly(string $task, string $messageClass, string $cron): void
+    public function testCatalogUpdateIsConfiguredDaily(string $task, string $messageClass, string $cron): void
     {
         $container = static::getContainer();
 

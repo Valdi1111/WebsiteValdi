@@ -60,7 +60,7 @@ class ArknightsEndfieldService implements GameInterface, HasCheckInInterface, Ha
      * Timezone of the servers by getParsedTimezone() of the profile. Not gryphline.timezones, which are the hours of
      * the player for the reminders: the players of Europe are on the American server.
      */
-    private const array SERVER_TIMEZONES = [
+    public const array SERVER_TIMEZONES = [
         'US_EU' => '-05:00',
         'SEA' => '+08:00',
     ];

@@ -20,7 +20,8 @@ http_client:
             headers:
                 'Accept': 'application/json'
                 'User-Agent': 'WebsiteValdi/1.0'
-        # Active redeem codes of every game that has them (RedeemCodeNotifier, and the games of HoYoverse)
+        # Active redeem codes of every game that has them (RedeemCodeNotifier, and the games of HoYoverse), and the
+        # calendar of Honkai: Star Rail
         games.redeemable_codes.client:
             base_uri: 'https://api.ennead.cc'
             # One message of HoYoverse reads the lists of five games

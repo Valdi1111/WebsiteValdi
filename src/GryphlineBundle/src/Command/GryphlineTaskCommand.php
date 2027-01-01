@@ -28,7 +28,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 #[AsCommand(
     name: 'gryphline:task',
-    description: 'Run a Gryphline scheduled task now (check-in, codes, stamina, reminders, pulls sync, catalog), for every eligible profile or for given profiles'
+    description: 'Run a Gryphline scheduled task now (check-in, codes, stamina, reminders, pulls sync, catalog, timeline), for every eligible profile or for given profiles'
 )]
 class GryphlineTaskCommand extends AbstractTaskCommand
 {
@@ -117,6 +117,10 @@ class GryphlineTaskCommand extends AbstractTaskCommand
                 'Headhunting history sync from SKPort, one page chain per banner',
                 $this->createPullsSyncMessages(...),
                 'Per profile: tracked like the "Sync" button',
+            ),
+            'timeline_update' => new ManualTask(
+                'Read the events and the banners of Arknights: Endfield for the timeline',
+                note: 'Same as games:timeline:update --provider=gryphline',
             ),
             'pulls_reminder' => new ManualTask(
                 'Pulls import reminder: notifies when the pulls were not imported for the days chosen in the profile (30 by default)',

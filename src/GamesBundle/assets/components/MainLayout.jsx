@@ -1,12 +1,12 @@
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
 import NotificationSettingsDrawer from "@GamesBundle/components/settings/NotificationSettingsDrawer";
-import { BellOutlined, DashboardOutlined } from "@ant-design/icons";
+import { BellOutlined, CalendarOutlined, DashboardOutlined } from "@ant-design/icons";
 import { Link, Outlet } from "react-router";
 import React from "react";
 
 /**
- * Layout route of the games SPA: the dashboard and one navbar tab per granted provider, page content via <Outlet/>. The
- * avatar menu has the settings of the notifications, the same for every provider.
+ * Layout route of the games SPA: the dashboard, the timeline and one navbar tab per granted provider, page content via
+ * <Outlet/>. The avatar menu has the settings of the notifications, the same for every provider.
  */
 export default function MainLayout({ providers }) {
     const navbarItems = React.useMemo(() => [
@@ -15,6 +15,12 @@ export default function MainLayout({ providers }) {
             label: <Link to="/">Dashboard</Link>,
             pathname_regex: /^\/$/,
             icon: <DashboardOutlined/>,
+        },
+        {
+            key: "timeline",
+            label: <Link to="/timeline">Timeline</Link>,
+            pathname_regex: /^\/timeline$/,
+            icon: <CalendarOutlined/>,
         },
         ...providers.map((provider) => ({
             key: provider.key,

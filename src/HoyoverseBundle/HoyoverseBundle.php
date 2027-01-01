@@ -20,6 +20,7 @@ use App\HoyoverseBundle\Message\Batch\ShopStatusCheckBatchMessage;
 use App\HoyoverseBundle\Message\Batch\StaminaCheckBatchMessage;
 use App\HoyoverseBundle\Message\Batch\SyncDiaryBatchMessage;
 use App\HoyoverseBundle\Message\Batch\SyncPullsBatchMessage;
+use App\HoyoverseBundle\Message\Batch\TimelineUpdateMessage;
 use App\HoyoverseBundle\Message\Batch\WeekliesReminderBatchMessage;
 use App\HoyoverseBundle\Message\Batch\ZzzCatalogUpdateMessage;
 use App\HoyoverseBundle\Message\UpdateCookieMessage;
@@ -102,6 +103,7 @@ class HoyoverseBundle extends AbstractBundle
         GameTasksConfiguration::addTaskNode($tasksNode, 'sync_diary', SyncDiaryBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'sync_pulls', SyncPullsBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'pulls_reminder', PullsReminderBatchMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'timeline_update', TimelineUpdateMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'update_cookie', UpdateCookieMessage::class);
         // Banner catalogs from irminsul.gg, one per game
         GameTasksConfiguration::addTaskNode($tasksNode, 'gi_catalog_update', GiCatalogUpdateMessage::class);

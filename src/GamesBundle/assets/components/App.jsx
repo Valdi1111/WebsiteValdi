@@ -2,6 +2,7 @@ import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
 import MainLayout from "@GamesBundle/components/MainLayout";
 import ProviderScope from "@GamesBundle/components/ProviderScope";
 import DashboardPage from "@GamesBundle/components/dashboard/DashboardPage";
+import TimelinePage from "@GamesBundle/components/timeline/TimelinePage";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { Empty, Flex } from "antd";
 import React from "react";
@@ -17,6 +18,7 @@ export default function App({ providers }) {
                     ? <DashboardPage providers={providers}/>
                     : <NoProviders/>
                 }/>
+                <Route path="timeline" element={providers.length > 0 ? <TimelinePage/> : <NoProviders/>}/>
                 {providers.map((provider) => (
                     <Route key={provider.key} path={`${provider.key}/*`} element={
                         <ProviderScope key={provider.key} provider={provider}/>

@@ -11,12 +11,12 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Neverness to Everness has no web API for check-in, notes or pull sync: the tasks are the code notification, the item
- * catalog and the pulls import reminder. None of them runs for given profiles (--profile-id).
+ * catalog, the timeline and the pulls import reminder. None of them runs for given profiles (--profile-id).
  * Profiles are refreshed by perfectworld:fetch-game-profiles.
  */
 #[AsCommand(
     name: 'perfectworld:task',
-    description: 'Run a Perfect World scheduled task now (codes, item catalog, pulls import reminder)'
+    description: 'Run a Perfect World scheduled task now (codes, item catalog, timeline, pulls import reminder)'
 )]
 class PerfectworldTaskCommand extends AbstractTaskCommand
 {
@@ -75,6 +75,10 @@ class PerfectworldTaskCommand extends AbstractTaskCommand
             'catalog_update' => new ManualTask(
                 'Rebuild the Neverness to Everness item catalog from NTE_Assets and backfill the stored pulls',
                 note: 'Same as perfectworld:nte-catalog:update, which also takes a --ref',
+            ),
+            'timeline_update' => new ManualTask(
+                'Read the banners of Neverness to Everness for the timeline',
+                note: 'Same as games:timeline:update --provider=perfectworld',
             ),
             'pulls_reminder' => new ManualTask(
                 'Pulls import reminder: notifies when the pulls were not imported for the days chosen in the profile (30 by default)',

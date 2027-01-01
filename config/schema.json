@@ -3760,6 +3760,34 @@
                                     "regional": false
                                 }
                             },
+                            "timeline_update": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true
+                                    },
+                                    "message_class": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": "App\\GryphlineBundle\\Message\\Batch\\TimelineUpdateMessage"
+                                    },
+                                    "cron": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": null
+                                    },
+                                    "regional": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "message_class": "App\\GryphlineBundle\\Message\\Batch\\TimelineUpdateMessage",
+                                    "cron": null,
+                                    "regional": false
+                                }
+                            },
                             "catalog_update": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
@@ -3880,6 +3908,12 @@
                             "pulls_reminder": {
                                 "enabled": true,
                                 "message_class": "App\\GryphlineBundle\\Message\\Batch\\PullsReminderBatchMessage",
+                                "cron": null,
+                                "regional": false
+                            },
+                            "timeline_update": {
+                                "enabled": true,
+                                "message_class": "App\\GryphlineBundle\\Message\\Batch\\TimelineUpdateMessage",
                                 "cron": null,
                                 "regional": false
                             },
@@ -4508,6 +4542,34 @@
                                     "regional": false
                                 }
                             },
+                            "timeline_update": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true
+                                    },
+                                    "message_class": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": "App\\HoyoverseBundle\\Message\\Batch\\TimelineUpdateMessage"
+                                    },
+                                    "cron": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": null
+                                    },
+                                    "regional": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "message_class": "App\\HoyoverseBundle\\Message\\Batch\\TimelineUpdateMessage",
+                                    "cron": null,
+                                    "regional": false
+                                }
+                            },
                             "update_cookie": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
@@ -4776,6 +4838,12 @@
                             "pulls_reminder": {
                                 "enabled": true,
                                 "message_class": "App\\HoyoverseBundle\\Message\\Batch\\PullsReminderBatchMessage",
+                                "cron": null,
+                                "regional": false
+                            },
+                            "timeline_update": {
+                                "enabled": true,
+                                "message_class": "App\\HoyoverseBundle\\Message\\Batch\\TimelineUpdateMessage",
                                 "cron": null,
                                 "regional": false
                             },
@@ -5934,6 +6002,34 @@
                                     "regional": false
                                 }
                             },
+                            "timeline_update": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true
+                                    },
+                                    "message_class": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": "App\\KurogamesBundle\\Message\\Batch\\TimelineUpdateMessage"
+                                    },
+                                    "cron": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": null
+                                    },
+                                    "regional": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "message_class": "App\\KurogamesBundle\\Message\\Batch\\TimelineUpdateMessage",
+                                    "cron": null,
+                                    "regional": false
+                                }
+                            },
                             "dailies_reminder": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
@@ -6020,6 +6116,12 @@
                             "pulls_reminder": {
                                 "enabled": true,
                                 "message_class": "App\\KurogamesBundle\\Message\\Batch\\PullsReminderBatchMessage",
+                                "cron": null,
+                                "regional": false
+                            },
+                            "timeline_update": {
+                                "enabled": true,
+                                "message_class": "App\\KurogamesBundle\\Message\\Batch\\TimelineUpdateMessage",
                                 "cron": null,
                                 "regional": false
                             },
@@ -9296,6 +9398,34 @@
                                     "cron": null,
                                     "regional": false
                                 }
+                            },
+                            "timeline_update": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true
+                                    },
+                                    "message_class": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": "App\\PerfectworldBundle\\Message\\Batch\\TimelineUpdateMessage"
+                                    },
+                                    "cron": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": null
+                                    },
+                                    "regional": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "message_class": "App\\PerfectworldBundle\\Message\\Batch\\TimelineUpdateMessage",
+                                    "cron": null,
+                                    "regional": false
+                                }
                             }
                         },
                         "additionalProperties": false,
@@ -9315,6 +9445,12 @@
                             "pulls_reminder": {
                                 "enabled": true,
                                 "message_class": "App\\PerfectworldBundle\\Message\\Batch\\PullsReminderBatchMessage",
+                                "cron": null,
+                                "regional": false
+                            },
+                            "timeline_update": {
+                                "enabled": true,
+                                "message_class": "App\\PerfectworldBundle\\Message\\Batch\\TimelineUpdateMessage",
                                 "cron": null,
                                 "regional": false
                             }

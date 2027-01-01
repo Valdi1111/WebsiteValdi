@@ -2,9 +2,16 @@
 
 namespace App\Tests\GamesBundle\Status;
 
+use App\ElementagamesBundle\Entity\ElementagamesGameProfile;
+use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Service\Profile\GameProfileRegistry;
 use App\GamesBundle\Service\Status\GameProfileStatusCollector;
 use App\GamesBundle\Service\Status\LiveReadHttpClient;
+use App\GryphlineBundle\Entity\GryphlineGameProfile;
+use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
+use App\KurogamesBundle\Entity\KurogamesGameProfile;
+use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -47,6 +54,32 @@ class ProfileStatusWiringTest extends KernelTestCase
             'kurogames' => ['wuwa' => 'ww'],
         ], $slugs);
         $this->assertSame(array_unique($names), $names, 'slugs and aliases are unique across providers');
+    }
+
+    /**
+     * The server, not the time zone of the reminders: the two differ for Endfield, and in summer for every game.
+     */
+    #[DataProvider('provideServerTimezones')]
+    public function testServerTimezoneOfAProfile(string $provider, GameProfileInterface $profile, string $expected): void
+    {
+        self::bootKernel();
+
+        $timezone = static::getContainer()->get(GameProfileRegistry::class)->getProviders()[$provider]->getServerTimezone($profile);
+
+        $this->assertSame($expected, new \DateTimeImmutable('2027-07-01 12:00:00 UTC')->setTimezone($timezone)->format('P'));
+    }
+
+    /**
+     * @return iterable<string, array{string, GameProfileInterface, string}>
+     */
+    public static function provideServerTimezones(): iterable
+    {
+        yield 'HoYoverse, Europe' => ['hoyoverse', new HoyoverseGameProfile()->setGameBiz('hk4e_global')->setRegion('os_euro'), '+01:00'];
+        yield 'HoYoverse, Asia' => ['hoyoverse', new HoyoverseGameProfile()->setGameBiz('hk4e_global')->setRegion('os_asia'), '+08:00'];
+        yield 'Endfield, Europe on the American server' => ['gryphline', new GryphlineGameProfile()->setGameBiz('endfield')->setParsedTimezone('US_EU'), '-05:00'];
+        yield 'Wuthering Waves, Europe' => ['kurogames', new KurogamesGameProfile()->setGameBiz('wuwa')->setRegion('Europe'), '+01:00'];
+        yield 'Neverness to Everness, Europe' => ['perfectworld', new PerfectworldGameProfile()->setGameBiz('nte')->setParsedTimezone('Etc/GMT-1'), '+01:00'];
+        yield 'Silver Palace, America' => ['elementagames', new ElementagamesGameProfile()->setGameBiz('sp')->setParsedTimezone('Etc/GMT+5'), '-05:00'];
     }
 
     public function testSectionsInDisplayOrder(): void

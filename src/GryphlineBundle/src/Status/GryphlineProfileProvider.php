@@ -13,6 +13,7 @@ use App\GryphlineBundle\Model\Game\GameInterface;
 use App\GryphlineBundle\Model\RuntimeAccountData;
 use App\GryphlineBundle\Repository\GryphlineAccountRepository;
 use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
+use App\GryphlineBundle\Service\ArknightsEndfieldService;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
@@ -64,6 +65,11 @@ class GryphlineProfileProvider extends AbstractGameProfileProvider
         }
 
         return AccountHealth::ok();
+    }
+
+    public function getServerTimezone(GameProfileInterface $profile): \DateTimeZone
+    {
+        return new \DateTimeZone(ArknightsEndfieldService::SERVER_TIMEZONES[$profile->getParsedTimezone()] ?? 'UTC');
     }
 
     /**

@@ -299,6 +299,12 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
  *         },
+ *         timeline_update?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\TimelineUpdateMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *         },
  *         update_cookie?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\UpdateCookieMessage"
@@ -385,6 +391,12 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
  *         },
+ *         timeline_update?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\TimelineUpdateMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *         },
  *         catalog_update?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\AkeCatalogUpdateMessage"
@@ -422,6 +434,12 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         pulls_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\PerfectworldBundle\\Message\\Batch\\PullsReminderBatchMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *         },
+ *         timeline_update?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\PerfectworldBundle\\Message\\Batch\\TimelineUpdateMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
  *         },
@@ -485,6 +503,12 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         pulls_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\PullsReminderBatchMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *         },
+ *         timeline_update?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\TimelineUpdateMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
  *         },

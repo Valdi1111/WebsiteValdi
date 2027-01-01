@@ -2,13 +2,13 @@
 
 namespace App\KurogamesBundle\Status;
 
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\GamesBundle\Model\Game\HasDailiesInterface;
 use App\GamesBundle\Model\Game\HasStaminaInterface;
 use App\GamesBundle\Model\Game\HasWeekliesInterface;
 use App\GamesBundle\Model\Profile\ProfileSetting;
 use App\GamesBundle\Model\Profile\ProfileSettingKind;
 use App\KurogamesBundle\Model\Game\GameInterface;
-use App\KurogamesBundle\Model\Game\HasCodeNotificationsInterface;
 
 /**
  * Settings of a Kuro Games game profile (KurogamesGameProfile fields), in the order of the settings drawer.

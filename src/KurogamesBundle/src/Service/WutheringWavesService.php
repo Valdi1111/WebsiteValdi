@@ -2,6 +2,7 @@
 
 namespace App\KurogamesBundle\Service;
 
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\GamesBundle\Model\Game\HasDailiesInterface;
 use App\GamesBundle\Model\Game\HasNotesInterface;
 use App\GamesBundle\Model\Game\HasStaminaInterface;
@@ -14,7 +15,6 @@ use App\GamesBundle\Model\GameNotes\GameNotesStamina;
 use App\GamesBundle\Model\GameNotes\GameNotesWeeklies;
 use App\KurogamesBundle\KurogamesBundle;
 use App\KurogamesBundle\Model\Game\GameInterface;
-use App\KurogamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\KurogamesBundle\Model\Game\NotesTrait;
 use App\KurogamesBundle\Model\Notes\WutheringWavesNotes;
 use Psr\Log\LoggerInterface;

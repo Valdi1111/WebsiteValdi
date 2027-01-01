@@ -10,12 +10,13 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * Neverness to Everness has no web API for check-in, notes or pull sync: the schedule only rebuilds the item catalog.
+ * Neverness to Everness has no web API for check-in, notes or pull sync: the tasks are the code notification, the item
+ * catalog and the pulls import reminder. None of them runs for given profiles (--profile-id).
  * Profiles are refreshed by perfectworld:fetch-game-profiles.
  */
 #[AsCommand(
     name: 'perfectworld:task',
-    description: 'Run a Perfect World scheduled task now (item catalog)'
+    description: 'Run a Perfect World scheduled task now (codes, item catalog, pulls import reminder)'
 )]
 class PerfectworldTaskCommand extends AbstractTaskCommand
 {
@@ -67,6 +68,10 @@ class PerfectworldTaskCommand extends AbstractTaskCommand
     protected function getManualTasks(): array
     {
         return [
+            'code_redeem' => new ManualTask(
+                'Redeem codes: notifies the new codes, to redeem in game',
+                note: 'Batch only. Each code is notified once per profile',
+            ),
             'catalog_update' => new ManualTask(
                 'Rebuild the Neverness to Everness item catalog from NTE_Assets and backfill the stored pulls',
                 note: 'Same as perfectworld:nte-catalog:update, which also takes a --ref',

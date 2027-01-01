@@ -10,6 +10,7 @@ use App\GryphlineBundle\Model\Game\CheckInTrait;
 use App\GryphlineBundle\Model\Game\GameInterface;
 use App\GryphlineBundle\Model\Game\HasCheckInInterface;
 use App\GamesBundle\Model\Game\HasCheckInStatusInterface;
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\GamesBundle\Model\Game\HasDailiesInterface;
 use App\GamesBundle\Model\Game\HasManualPullsInterface;
 use App\GamesBundle\Model\Game\HasNotesInterface;
@@ -36,7 +37,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 #[AutoconfigureTag(name: 'gryphline.game.biz', attributes: ['key' => self::GAME_BIZ])]
 #[AutoconfigureTag(name: 'gryphline.game.id', attributes: ['key' => self::GAME_ID])]
-class ArknightsEndfieldService implements GameInterface, HasCheckInInterface, HasCheckInStatusInterface, HasNotesInterface, HasStaminaInterface, HasDailiesInterface, HasWeekliesInterface, HasAutoPullImportInterface, HasManualPullsInterface
+class ArknightsEndfieldService implements GameInterface, HasCheckInInterface, HasCheckInStatusInterface, HasNotesInterface, HasStaminaInterface, HasDailiesInterface, HasWeekliesInterface, HasCodeNotificationsInterface, HasAutoPullImportInterface, HasManualPullsInterface
 {
     use CheckInTrait;
     use NotesTrait;
@@ -215,5 +216,15 @@ class ArknightsEndfieldService implements GameInterface, HasCheckInInterface, Ha
     public function getObjectMapper(): ObjectMapperInterface
     {
         return $this->objectMapper;
+    }
+
+    public function getRedeemCodesPath(): string
+    {
+        return '/codes/endfield';
+    }
+
+    public function getRedeemCodeInstructions(): string
+    {
+        return 'Redeem in game: Settings → Platform & Account → Exchange Code.';
     }
 }

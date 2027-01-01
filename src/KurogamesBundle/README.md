@@ -41,7 +41,7 @@ The analysis behind the bundle, with the facts verified against a live account, 
 | `HasStaminaInterface` | `GamesBundle` | `NotesTrait` | `stamina_check`, `stamina_threshold` | Stamina reminder (Waveplates) |
 | `HasDailiesInterface` | `GamesBundle` | `NotesTrait` | `dailies_check` | Dailies reminder (daily activity) |
 | `HasWeekliesInterface` | `GamesBundle` | `NotesTrait` | `weeklies_check` | Weeklies reminder (weekly boss challenges) |
-| `HasCodeNotificationsInterface` | `KurogamesBundle` | — | `code_redeem` | New redeem codes are notified, never redeemed: `getRedeemCodesPath()`, `getRedeemCodeInstructions()` |
+| `HasCodeNotificationsInterface` | `GamesBundle` | — | `code_redeem` | New redeem codes are notified, never redeemed: `getRedeemCodesPath()`, `getRedeemCodeInstructions()` |
 
 The pull tracker is not a capability: every game of the bundle has it. The normalizer always adds `supports_pulls: true`, `supports_manual_pulls: true` and `supports_pull_sync: false` (no server-side sync).
 
@@ -63,7 +63,7 @@ Each Kuro account (`KurogamesAccount`) belongs to a platform user and is identif
 
 - **Stored**: `account_uid`, `email` (only to prefill the re-login form), `device_num`, the long-lived `auto_token`, the `access_token` with `token_expires_at`, `last_token_refreshed_at` and `token_refresh_failed`. The password is never stored.
 - **Encrypted at rest**: `auto_token` and `access_token`, when `DATABASE_ENCRYPTION_KEY` is set (see [Credentials encryption at rest](../GamesBundle/README.md#credentials-encryption-at-rest)).
-- **Never serialized**: tokens, `account_uid` and `device_num` are `#[Ignore]`d on the entity and removed again by `KurogamesAccountNormalizer`, which adds `has_token` and `can_redeem_codes: true` (codes need no token, so the profile card shows "Codes").
+- **Never serialized**: tokens, `account_uid` and `device_num` are `#[Ignore]`d on the entity and removed again by `KurogamesAccountNormalizer`, which adds `has_token`.
 - **Session badge** (`AccountStatusTags`, shared `SessionStatusTag`): "Session Active" with the last renewal, or "Session Refresh Failed" when `token_refresh_failed` is set; only then is the Re-login button highlighted. The expiry of the access token is not shown: it is renewed on demand.
 - **Ownership** of the `{account}` routes is checked by the shared `GameAccountOwnerVoter` (see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)).
 
@@ -174,9 +174,9 @@ One batch handler per task (`MessageHandler/Batch`) picks the active profiles wi
 - **Errors** (`AbstractProfileTaskMessageHandler`): a refused session (`KurogamesAuthException`) ends the message **without a Messenger retry**. The account is flagged, so a retry would fail the same way (without even reaching Kuro once its access token has expired, § 2.2) and § 3.4 tells the user at its next run. Any other error, outages included, is logged and thrown again, so Messenger retries it (10 s, 20 s, 40 s): a daily or weekly reminder lost to a timeout would not come back before the reset.
 - **Embeds** are built by the shared `StaminaPresenter`, `DailiesPresenter` and `WeekliesPresenter` (see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)).
 
-### 3.3 Redeem codes (`Service/Code/RedeemCodeNotifier`)
+### 3.3 Redeem codes (`RedeemCodeNotifier` of the GamesBundle)
 
-Global accounts have no web redemption: new codes are **notified**, never redeemed (like Honkai Impact 3rd in HoyoverseBundle). Source: `GET https://api.ennead.cc/codes/wuwa` (`kurogames.redeemable_codes.client`) → `[{"code": "...", "rewards": ["Astrite x50", ...]}]`, the active codes only.
+Global accounts have no web redemption: new codes are **notified**, never redeemed (like Honkai Impact 3rd in HoyoverseBundle). Source: `GET https://api.ennead.cc/codes/wuwa` (`games.redeemable_codes.client`) → `[{"code": "...", "rewards": ["Astrite x50", ...]}]`, the active codes only.
 
 - **Task** `code_redeem`, every 15 minutes: `CodeRedeemBatchHandler` reads the codes once, when a profile needs them, then notifies the active profiles with `code_redeem` on (default on) directly, without per-profile messages. `kurogames:task code_redeem --profile-id` runs `CodeRedeemProfileHandler`, which reads the codes and applies the same rules to one profile.
 - **Once per code and per profile**: `manual_notified_{profile}_{code}` in `kurogames.code_notifications.cache`, which never expires (some codes stay active for years). The key is saved right after the notification is sent, so a failed send is tried again by the next run. A profile that no notification can reach (no platform left on, or no account linked) is skipped, and gets the active codes once it can be reached.
@@ -407,7 +407,7 @@ The 12-hour rule narrows the "miss" answer: the limits come from a fan site and 
 | Schedule | `kurogames` (`Scheduler/ScheduleProvider`, tasks from `config/packages/kurogames.yaml`) |
 | Cache pools | `kurogames.auth_session.cache` (10 min), `kurogames.notes.cache` (5 min), `kurogames.pull_import_status.cache` (1 h), `kurogames.ww_catalog.cache` (no expiry), `kurogames.code_notifications.cache` (no expiry: notified codes and session-lost markers) |
 | Locks | `kurogames_account_token_{accountId}` (token renewal and login, blocking), `kurogames_profile_pulls_{profileId}` (pull writes, non-blocking) |
-| HTTP clients | inline SDK client (no logger, no retry), `kurogames.nanoka.client` (`static.nanoka.cc`), `kurogames.redeemable_codes.client` (`api.ennead.cc`), the shared `games.irminsul.client` |
+| HTTP clients | inline SDK client (no logger, no retry), `kurogames.nanoka.client` (`static.nanoka.cc`), the shared `games.redeemable_codes.client` (`api.ennead.cc`) and `games.irminsul.client` |
 | Log channels | `kurogames` (`var/log/kurogames.log` in prod), `kurogames.ww` (`var/log/kurogames-wuthering-waves.log` in prod) |
 | Provider | `kurogames: { role: ROLE_USER_KUROGAMES }` in `config/packages/games.yaml`, descriptor `assets/provider.js`, alias `@KurogamesBundle` |
 

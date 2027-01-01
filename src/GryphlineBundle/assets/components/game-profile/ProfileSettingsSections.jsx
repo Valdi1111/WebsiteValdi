@@ -1,3 +1,4 @@
+import CodeNotificationSettings from "@GamesBundle/components/game-profile/CodeNotificationSettings";
 import SettingRow from "@GamesBundle/components/SettingRow";
 import ThresholdInput from "@GamesBundle/components/ThresholdInput";
 import { Divider, Form, Switch } from "antd";
@@ -36,6 +37,8 @@ export default function ProfileSettingsSections({ supports, hasAny, isProfileAct
                 )}
             </>
         )}
+
+        <CodeNotificationSettings supports={supports} isProfileActive={isProfileActive} />
 
         {/* Stamina & Expeditions */}
         {hasAny("stamina_check", "stamina_threshold") && (

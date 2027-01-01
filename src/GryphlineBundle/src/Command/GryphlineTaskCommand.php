@@ -28,7 +28,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 #[AsCommand(
     name: 'gryphline:task',
-    description: 'Run a Gryphline scheduled task now (check-in, stamina, reminders, pulls sync, catalog), for every eligible profile or for given profiles'
+    description: 'Run a Gryphline scheduled task now (check-in, codes, stamina, reminders, pulls sync, catalog), for every eligible profile or for given profiles'
 )]
 class GryphlineTaskCommand extends AbstractTaskCommand
 {
@@ -95,6 +95,10 @@ class GryphlineTaskCommand extends AbstractTaskCommand
                 'Second check-in pass: claims the reward if it is still unclaimed',
                 $byId(SkportMissedCheckInProfileMessage::class),
                 'Does not notify a reward claimed before. Without --profile-id, one message for all the games of a user, as chosen in "Notifications"',
+            ),
+            'code_redeem' => new ManualTask(
+                'Redeem codes: notifies the new codes, to redeem in game',
+                note: 'Batch only. Each code is notified once per profile',
             ),
             'stamina' => new ManualTask(
                 'Stamina reminder: notifies when stamina is within the profile threshold',

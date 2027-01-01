@@ -2,6 +2,7 @@
 
 namespace App\Tests\GamesBundle\Status;
 
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\GamesBundle\Model\Game\HasDailiesInterface;
 use App\GamesBundle\Model\Game\HasEndgamesInterface;
 use App\GamesBundle\Model\Game\HasStaminaInterface;
@@ -22,14 +23,15 @@ use App\HoyoverseBundle\Model\Game\HasShopStatusInterface;
 use App\HoyoverseBundle\Model\Game\HasStokenPullImportInterface;
 use App\HoyoverseBundle\Status\HoyoverseProfileSettings;
 use App\KurogamesBundle\Model\Game\GameInterface;
-use App\KurogamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\KurogamesBundle\Status\KurogamesProfileSettings;
+use App\PerfectworldBundle\Model\Game\HasPullTrackerInterface as PerfectworldHasPullTrackerInterface;
+use App\PerfectworldBundle\Status\PerfectworldProfileSettings;
 use PHPUnit\Framework\TestCase;
 
 /**
  * The settings of each provider are the single definition of what the profile normalizers expose and accept: the map
  * derived from them must stay the CONDITIONAL_SETTINGS the normalizers held before, fields and order included, plus the
- * settings added since (pullsReminder, pullsReminderDays).
+ * settings added since (pullsReminder, pullsReminderDays, the codeRedeem of Gryphline and Perfect World).
  */
 class ProfileSettingsSchemaTest extends TestCase
 {
@@ -57,6 +59,7 @@ class ProfileSettingsSchemaTest extends TestCase
     {
         $this->assertSame([
             HasCheckInInterface::class => ['skportCheckIn', 'skportMissedCheckIn'],
+            HasCodeNotificationsInterface::class => ['codeRedeem'],
             HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
             HasDailiesInterface::class => ['dailiesCheck'],
             HasWeekliesInterface::class => ['weekliesCheck'],
@@ -73,6 +76,14 @@ class ProfileSettingsSchemaTest extends TestCase
             HasWeekliesInterface::class => ['weekliesCheck'],
             GameInterface::class => ['pullsReminder', 'pullsReminderDays'],
         ], ProfileSetting::fieldsByCapability(KurogamesProfileSettings::all()));
+    }
+
+    public function testPerfectworldFieldsAreTheNormalizerMap(): void
+    {
+        $this->assertSame([
+            HasCodeNotificationsInterface::class => ['codeRedeem'],
+            PerfectworldHasPullTrackerInterface::class => ['pullsReminder', 'pullsReminderDays'],
+        ], ProfileSetting::fieldsByCapability(PerfectworldProfileSettings::all()));
     }
 
     public function testKurogamesKeysAreTheOnesOfTheSameFeaturesOnHoyoverse(): void

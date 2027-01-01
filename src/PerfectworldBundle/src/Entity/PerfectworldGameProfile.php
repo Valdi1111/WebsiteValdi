@@ -81,6 +81,12 @@ class PerfectworldGameProfile implements PullsReminderProfileInterface
     private ?\DateTimeImmutable $firstLoginAt = null;
 
     /**
+     * New redeem codes are only notified, the player redeems them in game.
+     */
+    #[ORM\Column(options: ['default' => '1'])]
+    private ?bool $codeRedeem = true;
+
+    /**
      * @var Collection<int, PerfectworldPull>
      */
     #[Ignore]
@@ -295,6 +301,18 @@ class PerfectworldGameProfile implements PullsReminderProfileInterface
     public function setFirstLoginAt(?\DateTimeImmutable $firstLoginAt): static
     {
         $this->firstLoginAt = $firstLoginAt;
+
+        return $this;
+    }
+
+    public function isCodeRedeem(): ?bool
+    {
+        return $this->codeRedeem;
+    }
+
+    public function setCodeRedeem(bool $codeRedeem): static
+    {
+        $this->codeRedeem = $codeRedeem;
 
         return $this;
     }

@@ -90,7 +90,7 @@ Automation and tracking suite for **Genshin Impact**, **Honkai: Star Rail**, **Z
 ### 5. [`GryphlineBundle`](src/GryphlineBundle) — Gryphline / SKPort Ecosystem
 Automation and tracking suite for **Arknights: Endfield** on Gryphline / SKPort ([full guide](src/GryphlineBundle/README.md)):
 - **Authentication & Request Signing:** direct email/password login (GeeTest v4) or `ACCOUNT_TOKEN`, 3-step OAuth token exchange, and `HMAC-SHA256` request signing (`SkportSignerService`).
-- **Automations & Reminders:** daily SKPort auto check-in, Stamina (Sanity) monitoring with configurable thresholds, regional Dailies/Weeklies reminders, and a notification when the SKPort session is lost and when it works again.
+- **Automations & Reminders:** daily SKPort auto check-in, Stamina (Sanity) monitoring with configurable thresholds, regional Dailies/Weeklies reminders, notification of new redeem codes (redeemed in game), and a notification when the SKPort session is lost and when it works again.
 - **Headhunting Pulls Tracker:** 1-click manual and scheduled nightly pull history synchronization via `u8_token` for Character and Weapon Headhunting banners.
 
 ---
@@ -99,6 +99,7 @@ Automation and tracking suite for **Arknights: Endfield** on Gryphline / SKPort 
 Account and pull tracking for **Neverness to Everness** ([full guide](src/PerfectworldBundle/README.md)):
 - **Authentication:** Perfect World Games login with email + one-time code (no password, no captcha) or a token pasted from the NTE website, with token expiry tracking.
 - **Profiles:** game roles (UID, nickname, level, server, avatar) synced from the account.
+- **Notifications:** new redeem codes (redeemed in game) and a reminder to import the pulls.
 - **Pulls Tracker:** multi-file import of [nte-exporter](https://github.com/RishiMenon2004/nte-exporter) exports with automatic repair of old exporter files, board/Arc pity rules and an item catalog/icons built from the NTE_Assets datamine.
 
 ---

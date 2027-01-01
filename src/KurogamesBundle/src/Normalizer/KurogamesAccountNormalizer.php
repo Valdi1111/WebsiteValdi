@@ -37,9 +37,6 @@ class KurogamesAccountNormalizer implements NormalizerInterface
             unset($json[$field]);
         }
         $json['has_token'] = !empty($data->getAutoToken());
-        // Wuthering Waves codes are only notified for manual redemption in game: no token is needed,
-        // so the profile card shows "Codes" instead of the HoYoverse "Codes (No Token)" warning
-        $json['can_redeem_codes'] = true;
 
         return $json;
     }

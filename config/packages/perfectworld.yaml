@@ -1,5 +1,8 @@
 perfectworld:
     tasks:
+        # Notification only: the codes are redeemed in game
+        code_redeem:
+            cron: '*/15 * * * *'
         # Daily rebuild of the NTE item catalog from NTE_Assets: the images of the items that come with a game patch are
         # only known through it
         catalog_update:

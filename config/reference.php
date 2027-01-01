@@ -361,6 +361,12 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
  *         },
+ *         code_redeem?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\CodeRedeemBatchMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *         },
  *         stamina?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\StaminaCheckBatchMessage"
@@ -401,6 +407,12 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  * }
  * @psalm-type PerfectworldConfig = array{
  *     tasks?: array{
+ *         code_redeem?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\PerfectworldBundle\\Message\\Batch\\CodeRedeemBatchMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *         },
  *         catalog_update?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\PerfectworldBundle\\Message\\Batch\\NteCatalogUpdateMessage"

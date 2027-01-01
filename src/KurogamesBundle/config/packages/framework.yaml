@@ -13,7 +13,3 @@ http_client:
             headers:
                 'Accept': 'application/json'
                 'User-Agent': 'WebsiteValdi/1.0'
-        # Redeem codes (notification only: Wuthering Waves has no web redemption)
-        kurogames.redeemable_codes.client:
-            base_uri: 'https://api.ennead.cc'
-            timeout: 10

@@ -134,6 +134,7 @@ class GryphlineNormalizerTest extends TestCase
         $this->assertContains('active', $attributes);
         $this->assertContains('skportCheckIn', $attributes);
         $this->assertContains('skportMissedCheckIn', $attributes);
+        $this->assertContains('codeRedeem', $attributes);
         $this->assertContains('staminaCheck', $attributes);
         $this->assertContains('staminaThreshold', $attributes);
         $this->assertContains('dailiesCheck', $attributes);

@@ -59,12 +59,13 @@ export default function GameProfileCard({ profile, account, onOpenSettings, onOp
                                         <Tag color="green">Check-In</Tag>
                                     )}
                                     {isEnabled("code_redeem") && (
-                                        account.can_redeem_codes ? (
-                                            <Tag color="cyan">Codes</Tag>
-                                        ) : (
+                                        // Only the providers that redeem the codes with the account say whether it can
+                                        account.can_redeem_codes === false ? (
                                             <Tooltip title="Code redemption is enabled in settings, but the account cookie lacks required redemption tokens.">
                                                 <Tag color="warning" icon={<WarningOutlined />}>Codes (No Token)</Tag>
                                             </Tooltip>
+                                        ) : (
+                                            <Tag color="cyan">Codes</Tag>
                                         )
                                     )}
                                     {isEnabled("stamina_check") && (

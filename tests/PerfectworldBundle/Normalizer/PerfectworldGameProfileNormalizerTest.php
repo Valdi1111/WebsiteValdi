@@ -78,7 +78,7 @@ class PerfectworldGameProfileNormalizerTest extends TestCase
         $this->assertSame('Etc/GMT-1', $result['timezone']);
     }
 
-    public function testActiveAndTheReminderAreWritable(): void
+    public function testActiveTheCodesAndTheReminderAreWritable(): void
     {
         $contexts = [];
         $profile = (new PerfectworldGameProfile())->setGameId(NevernessToEvernessService::GAME_ID);
@@ -87,6 +87,6 @@ class PerfectworldGameProfileNormalizerTest extends TestCase
             AbstractNormalizer::OBJECT_TO_POPULATE => $profile,
         ]);
 
-        $this->assertSame(['active', 'pullsReminder', 'pullsReminderDays'], $contexts[0][AbstractNormalizer::ATTRIBUTES]);
+        $this->assertSame(['active', 'codeRedeem', 'pullsReminder', 'pullsReminderDays'], $contexts[0][AbstractNormalizer::ATTRIBUTES]);
     }
 }

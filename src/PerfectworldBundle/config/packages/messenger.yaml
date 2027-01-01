@@ -1,6 +1,6 @@
 messenger:
     transports:
-        # Scheduled tasks (NTE catalog update)
+        # Scheduled tasks (code notifications, NTE catalog update, pulls import reminder)
         perfectworld:
             dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
             options:

@@ -3,6 +3,7 @@
 namespace App\PerfectworldBundle;
 
 use App\GamesBundle\DependencyInjection\GameTasksConfiguration;
+use App\PerfectworldBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\PerfectworldBundle\Message\Batch\NteCatalogUpdateMessage;
 use App\PerfectworldBundle\Message\Batch\PullsReminderBatchMessage;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
@@ -42,6 +43,7 @@ class PerfectworldBundle extends AbstractBundle
                     ->addDefaultsIfNotSet()
                     ->children();
 
+        GameTasksConfiguration::addTaskNode($tasksNode, 'code_redeem', CodeRedeemBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'catalog_update', NteCatalogUpdateMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'pulls_reminder', PullsReminderBatchMessage::class);
 

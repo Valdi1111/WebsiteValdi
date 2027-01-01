@@ -15,15 +15,16 @@ It supports Perfect World Games account login (email + one-time code, or a token
 | **Account deduplication & safe re-login** | ✅ | Keyed by the Perfect World account `uid`; re-login (email or token) must return the same account |
 | **Profile sync** | ✅ | Role list: UID, nickname, level, server/region, avatar |
 | **Pull tracker (manual import)** | ✅ | Up to 3 nte-exporter files at once (one per banner) with live per-banner Mercure progress |
-| **Pulls import reminder** | ✅ | Daily `pulls_reminder` task: a notification when the last import is as old as the days chosen in the profile (30 by default), then after the same days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). The only notification of this provider: the profile settings hold its switch, and nothing is sent until the player links the account of a notification platform |
+| **Redeem code notification** | ✅ | `code_redeem` task, every 15 minutes: the active codes of `https://api.ennead.cc/codes/nte`, once per code and profile. The player redeems them in game. The setting `codeRedeem` is on by default, and the Perfect World login is not used. The rules are in the GamesBundle (`RedeemCodeNotifier` and `ManualCodeNotifier`, see its [design notes](../GamesBundle/README.md#4-design-notes)) |
+| **Pulls import reminder** | ✅ | Daily `pulls_reminder` task: a notification when the last import is as old as the days chosen in the profile (30 by default), then after the same days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). The profile settings hold its switch, and nothing is sent until the player links the account of a notification platform |
 | **Missing pulls** | ✅ | Add an S missing from the history or declare the real pity of an S; unknown "filler" pulls make the pity add up |
 | **Pulls CSV export** | ✅ | From the pulls page, one banner or all of them ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)); the time zone is the one of the server, see "Timestamp timezone" in [§5](#5-design-notes) |
 | **Item catalog & icons** | ✅ | Names, ranks, types and icons from the [Waifus-Grace/NTE_Assets](https://github.com/Waifus-Grace/NTE_Assets) datamine, refreshed daily |
-| Check-in, stamina, codes, pull sync | — | No global web API exists for NTE |
+| Check-in, stamina, code redemption, pull sync | — | No global web API exists for NTE |
 
 ### Game service
 
-`NevernessToEvernessService` implements the bundle `Model/Game/GameInterface` (static `getGameBiz()`/`getGameId()`, region and timezone of SDK servers), `Model/Game/HasPullTrackerInterface` (`getGachaConfig()`, `getRarityConfig()`, `getBannerPullLabels()`) and the shared `HasManualPullsInterface` marker (`supports_manual_pulls` in the profile JSON). It is located through the `perfectworld.game.id` / `perfectworld.game.biz` tags, like the game services of the other providers: the bundle is meant to host every Perfect World game, even though NTE is the only one today.
+`NevernessToEvernessService` implements the bundle `Model/Game/GameInterface` (static `getGameBiz()`/`getGameId()`, region and timezone of SDK servers), `Model/Game/HasPullTrackerInterface` (`getGachaConfig()`, `getRarityConfig()`, `getBannerPullLabels()`), the shared `HasManualPullsInterface` marker (`supports_manual_pulls` in the profile JSON) and the shared `HasCodeNotificationsInterface` (path of the codes, and where the player redeems them). It is located through the `perfectworld.game.id` / `perfectworld.game.biz` tags, like the game services of the other providers: the bundle is meant to host every Perfect World game, even though NTE is the only one today.
 
 | SDK server id | Region | Display timezone (fixed offset, no DST) |
 | :--- | :--- | :--- |
@@ -179,8 +180,8 @@ Shared feature (design and rules in [GamesBundle § 4.1](../GamesBundle/README.m
 | Roles | `ROLE_ADMIN_PERFECTWORLD → ROLE_USER_PERFECTWORLD → ROLE_USER_GAMES` (migration `Version20261121140400`) |
 | Messenger | transports `perfectworld` (scheduled tasks) and `perfectworld_pulls` (imports) |
 | Scheduler | schedule `perfectworld` (`ScheduleProvider`, tasks from `config/packages/perfectworld.yaml`) |
-| Cache pools | `perfectworld.auth_session.cache` (10 min), `perfectworld.pull_import_status.cache` (1 h), `perfectworld.nte_catalog.cache` (no expiry) |
-| HTTP clients | inline SDK client (no logger), `perfectworld.nte_assets.client` (GitHub API + raw files) |
+| Cache pools | `perfectworld.auth_session.cache` (10 min), `perfectworld.pull_import_status.cache` (1 h), `perfectworld.nte_catalog.cache` (no expiry), `perfectworld.code_notifications.cache` (no expiry: clearing it notifies every active code again) |
+| HTTP clients | inline SDK client (no logger), `perfectworld.nte_assets.client` (GitHub API + raw files), the shared `games.redeemable_codes.client` (`api.ennead.cc`) |
 | Logs | channel `perfectworld` (`var/log/perfectworld.log` in prod) |
 
 ### Deployment

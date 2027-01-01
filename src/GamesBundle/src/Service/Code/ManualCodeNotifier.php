@@ -65,8 +65,13 @@ class ManualCodeNotifier
         $sent = 0;
         foreach ($groups as $group) {
             $users = array_map(static fn (GameProfileInterface $profile): User => $profile->getAccount()->getUser(), $group['profiles']);
+            // The icon of a profile can be the avatar of its player (Neverness to Everness): not for the others to see
+            $sharesIcon = count(array_unique(array_map(static fn (GameProfileInterface $profile): ?string => $profile->getIconUrl(), $group['profiles']))) === 1;
             foreach (array_chunk($group['codes'], self::MAX_CODES_PER_NOTIFICATION) as $chunk) {
                 $embed = $this->embedFactory->createForGame($group['profiles'][0], 'Code Redeem', self::describe($chunk, $instructions));
+                if (!$sharesIcon) {
+                    $embed->setFooterIconUrl($group['profiles'][0]->getProviderIconUrl());
+                }
                 foreach ($chunk as $code) {
                     // As code: a tap copies it on Telegram
                     self::addCode($embed, $code, sprintf('`%s`', $code->code));

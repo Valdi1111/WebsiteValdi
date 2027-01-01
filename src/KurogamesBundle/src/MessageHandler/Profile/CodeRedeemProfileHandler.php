@@ -3,11 +3,13 @@
 namespace App\KurogamesBundle\MessageHandler\Profile;
 
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
+use App\GamesBundle\Service\Code\RedeemCodeNotifier;
 use App\KurogamesBundle\Message\Profile\CodeRedeemProfileMessage;
 use App\KurogamesBundle\Model\Game\GameInterface;
-use App\KurogamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\KurogamesBundle\Model\RuntimeAccountData;
-use App\KurogamesBundle\Service\Code\RedeemCodeNotifier;
+use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Contracts\Service\Attribute\Required;
 
@@ -22,10 +24,16 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
 {
     private RedeemCodeNotifier $notifier;
 
+    private CacheItemPoolInterface $cache;
+
     #[Required]
-    public function setRedeemCodeNotifier(RedeemCodeNotifier $notifier): void
-    {
+    public function setRedeemCodeNotifier(
+        RedeemCodeNotifier $notifier,
+        #[Target('kurogames.code_notifications.cache')]
+        CacheItemPoolInterface $cache,
+    ): void {
         $this->notifier = $notifier;
+        $this->cache = $cache;
     }
 
     public function __invoke(CodeRedeemProfileMessage $message): void
@@ -42,6 +50,6 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
             return;
         }
 
-        $this->notifier->notifyProfiles($gameService, [$accountData->getGameProfile()], $this->notifier->fetchCodes($gameService));
+        $this->notifier->notifyProfiles($this->cache, $gameService, [$accountData->getGameProfile()], $this->notifier->fetchCodes($gameService));
     }
 }

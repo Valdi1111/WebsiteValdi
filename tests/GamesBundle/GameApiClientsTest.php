@@ -73,7 +73,7 @@ class GameApiClientsTest extends KernelTestCase
         yield 'Gryphline login' => ['gryphline.as.client'];
         yield 'SKPort' => ['gryphline.skport.client'];
         yield 'HoYoverse codes' => ['hoyoverse.redeemable_codes.client'];
-        yield 'Wuthering Waves codes' => ['kurogames.redeemable_codes.client'];
+        yield 'codes of the other providers' => ['games.redeemable_codes.client'];
     }
 
     #[DataProvider('clients')]

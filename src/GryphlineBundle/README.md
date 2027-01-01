@@ -14,6 +14,7 @@ It supports direct login with Gryphline credentials (including GeeTest v4 captch
 | **`ACCOUNT_TOKEN` Login** | ✅ | Manual token entry (e.g. extracted from the SKPort `ACCOUNT_TOKEN` cookie) |
 | **Account Deduplication & Safe Re-login** | ✅ | Keyed by `account_uid` (`hgId`), updates existing accounts and prevents account mismatches on re-login |
 | **SKPort Auto Check-In & Missed Check-In** | ✅ | Automated daily SKPort reward claim, and an afternoon missed check-in that claims a reward still unclaimed |
+| **Redeem code notification** | ✅ | Notification only (the player redeems the codes in game), once per code and profile (§ 3.1) |
 | **Stamina Reminder** | ✅ | Continuous monitoring (every 30 min) with customizable threshold (max cap: `360`) |
 | **Dailies Reminder** | ✅ | Daily check at 21:00 (server local time) for *Daily Activation* (`100/100`) |
 | **Weeklies Reminder** | ✅ | Weekly check every Sunday at 12:00 (server local time) for *Weekly Mission* |
@@ -28,6 +29,7 @@ Both background **MessageHandlers** and `GryphlineGameProfileNormalizer` inspect
 | :--- | :--- | :--- | :--- | :--- |
 | `GameInterface` | `GryphlineBundle` | — | — | Base contract for a Gryphline/SKPort game service (`getGameId()`, `getGameBiz()`, `getGameName()`, `getIcon()`, `getLogger()`, `getSkportUtils()`). |
 | `HasCheckInInterface` | `GryphlineBundle` | `CheckInTrait` | `skportCheckIn`, `skportMissedCheckIn` | The game supports signed daily check-in on SKPort (`/web/v1/game/{biz}/attendance`), enabling **Auto Check-In** and **Missed Check-In**. |
+| `HasCodeNotificationsInterface` | `GamesBundle` | — | `codeRedeem` | New redeem codes are notified, never redeemed: `getRedeemCodesPath()`, `getRedeemCodeInstructions()`. |
 | `HasNotesInterface` | `GamesBundle` | `NotesTrait` | — | The game exposes the *Real-Time Card Detail* endpoint (`/api/v1/game/{biz}/card/detail`) on SKPort to read live profile data (`ArknightsEndfieldNotes`). |
 | `HasStaminaInterface` | `GamesBundle` | `NotesTrait` | `staminaCheck`, `staminaThreshold` | The game exposes real-time Stamina/Sanity and full recovery timestamp, enabling **Stamina Reminder**. |
 | `HasDailiesInterface` | `GamesBundle` | `NotesTrait` | `dailiesCheck` | The game exposes daily progress (*Daily Activation* `100/100`), enabling the regional **Dailies Reminder**. |
@@ -90,7 +92,14 @@ Two scheduled tasks handle daily check-in for *Arknights: Endfield* (`/web/v1/ga
 
 **Status read**: `HasCheckInStatusInterface::getCheckInStatus()` reads `GET /web/v1/game/endfield/attendance` only, never the claim, for the status views (with the same session renewal on a 401); the answer is cached 10 minutes per profile (`gryphline.check_in_status.cache`) and deleted by `checkIn()` once the reward is claimed or found claimed.
 
-**Run a task now**: `php bin/console gryphline:task [<task>]` runs any scheduled task by hand (check-in, stamina, reminders, pulls sync, catalog), as the scheduler does for every eligible profile or, with `--profile-id`, for given profiles whatever their settings. `--list` shows the tasks, `--region` limits a regional task, `--sync` handles the messages in the console instead of queuing them (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
+**Run a task now**: `php bin/console gryphline:task [<task>]` runs any scheduled task by hand (check-in, codes, stamina, reminders, pulls sync, catalog), as the scheduler does for every eligible profile or, with `--profile-id`, for given profiles whatever their settings. `--list` shows the tasks, `--region` limits a regional task, `--sync` handles the messages in the console instead of queuing them (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
+
+### 3.1 Redeem codes
+
+The `code_redeem` task (every 15 minutes) notifies the active codes of `https://api.ennead.cc/codes/endfield` to the active profiles with `codeRedeem` on (default on). It uses no Gryphline session. The reading, the notification and its rules are in the GamesBundle (`RedeemCodeNotifier` and `ManualCodeNotifier`, see the [design notes](../GamesBundle/README.md#4-design-notes)).
+- **First run**: one message holds every code active at that time. The same holds for a profile added later or one that turns the setting on.
+- **Memory**: `manual_notified_{profile}_{code}` in `gryphline.code_notifications.cache`, which never expires. Clearing the pool notifies every active code again.
+- **Batch only**: `gryphline:task code_redeem` takes no `--profile-id`.
 
 ---
 

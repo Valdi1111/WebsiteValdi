@@ -7,7 +7,7 @@ use App\GamesBundle\Model\Pull\Manual\FillerPlan;
 use App\GamesBundle\Model\Pull\PullImportProgress;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
 use App\KurogamesBundle\Entity\KurogamesPull;
-use App\KurogamesBundle\Exception\PullImportFailedException;
+use App\GamesBundle\Exception\PullImportFailedException;
 use App\KurogamesBundle\Model\Pull\ConveneRecord;
 use App\KurogamesBundle\Repository\KurogamesPullRepository;
 use App\KurogamesBundle\Service\Catalog\WwCatalog;
@@ -199,6 +199,7 @@ class WuwatrackerExportImporterTest extends TestCase
             new PullBackupImporterManager([self::importer()]),
             new ConveneRecordMerger($entityManager, $repository, $manualPullService, new WwCatalog(new ArrayAdapter())),
             $lockFactory,
+            new NullLogger(),
         );
     }
 

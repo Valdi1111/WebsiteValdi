@@ -4,12 +4,10 @@ namespace App\KurogamesBundle\MessageHandler\Profile;
 
 use App\GamesBundle\Exception\PullProfileLockedException;
 use App\GamesBundle\Model\Pull\PullImportProgress;
-use App\KurogamesBundle\Exception\PullImportFailedException;
 use App\KurogamesBundle\Message\Profile\ImportPullsBackupMessage;
 use App\KurogamesBundle\Repository\KurogamesGameProfileRepository;
 use App\KurogamesBundle\Service\Pull\PullBackupImportService;
 use App\KurogamesBundle\Service\Pull\PullOperationTracker;
-use Doctrine\ORM\Exception\ORMException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -19,18 +17,13 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 /**
  * Imports an uploaded backup file in the background, reporting on its operation.
  *
- * An operation that is gone or already closed is left alone: the controller closes an import that stopped
- * responding (PullOperationTracker::getLiveOperationForProfile()) so that a new one can start, and a message of
- * the closed import consumed later must not reopen it nor import beside the new one.
- *
- * The user only sees the errors written for them: those of the importers and of the import service. Anything
- * else (database, filesystem, library) is logged and shown as a generic text.
+ * A closed operation is left alone: an import that stopped responding is closed so that a new one can start
+ * (PullOperationTracker::getActiveOperationForProfile()), and a message of the closed import consumed later must not
+ * reopen it nor import beside the new one.
  */
 #[AsMessageHandler]
 class ImportPullsBackupHandler
 {
-    public const string UNEXPECTED_MESSAGE = 'Unexpected error during the import.';
-
     private const int MAX_LOCK_RETRIES = 20;
     private const int LOCK_RETRY_DELAY_MS = 3000;
 
@@ -51,7 +44,7 @@ class ImportPullsBackupHandler
         $requeued = false;
 
         try {
-            if (!$this->operationTracker->isOpen($operationId)) {
+            if ($this->operationTracker->isClosed($operationId)) {
                 $this->logger->notice('Pull import skipped: its operation is closed.', ['operation_id' => $operationId, 'profile_id' => $message->getGameProfileId()]);
 
                 return;
@@ -65,7 +58,7 @@ class ImportPullsBackupHandler
             }
 
             if (!is_file($filePath)) {
-                $this->operationTracker->failOperation($operationId, 'Uploaded backup file is no longer available on disk.');
+                $this->operationTracker->failOperation($operationId, 'The uploaded file is no longer available. Please upload it again.');
 
                 return;
             }
@@ -107,14 +100,14 @@ class ImportPullsBackupHandler
                 return;
             }
 
-            $this->operationTracker->failOperation($operationId, 'Another pull operation (import or manual edit) is running for this profile.');
+            $this->operationTracker->failOperation($operationId, 'Another pull operation is running for this profile. Try again in a moment.');
             $this->logger->warning('Pull import timed out waiting for the profile lock.', [
                 'operation_id' => $operationId,
                 'profile_id' => $message->getGameProfileId(),
                 'importer' => $message->getImporterKey(),
             ]);
         } catch (\Throwable $e) {
-            $this->operationTracker->failOperation($operationId, self::isUserFacing($e) ? $e->getMessage() : self::UNEXPECTED_MESSAGE);
+            $this->operationTracker->failOperation($operationId, PullOperationTracker::describeFailure($e));
             $this->logger->error('Pull import failed.', [
                 'operation_id' => $operationId,
                 'profile_id' => $message->getGameProfileId(),
@@ -127,19 +120,5 @@ class ImportPullsBackupHandler
                 @unlink($filePath);
             }
         }
-    }
-
-    /**
-     * Messages written for the user: a file the importer refuses (\InvalidArgumentException, by contract of
-     * PullBackupImporterInterface) and an import whose banners all failed. Doctrine also throws
-     * \InvalidArgumentException subclasses, whose text describes entities: those stay in the log.
-     */
-    private static function isUserFacing(\Throwable $e): bool
-    {
-        if ($e instanceof PullImportFailedException) {
-            return true;
-        }
-
-        return $e instanceof \InvalidArgumentException && !$e instanceof ORMException && !str_starts_with($e::class, 'Doctrine\\');
     }
 }

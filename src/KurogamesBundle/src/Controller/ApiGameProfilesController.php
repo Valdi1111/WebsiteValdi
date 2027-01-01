@@ -78,14 +78,14 @@ class ApiGameProfilesController extends AbstractController
     }
 
     #[Route('/gameProfiles', name: 'get', methods: ['GET'])]
-    public function apiGameProfilesGet(#[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account): Response
+    public function apiGameProfilesGet(#[MapEntity(message: 'Account not found.')] KurogamesAccount $account): Response
     {
         return $this->json($account->getGameProfiles()->toArray());
     }
 
     #[Route('/gameProfiles/{gameProfile}', name: 'id_get', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilesIdGet(
-        #[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account,
+        #[MapEntity(message: 'Account not found.')] KurogamesAccount $account,
         #[MapEntity(message: 'Game profile not found.')] KurogamesGameProfile $gameProfile,
     ): Response {
         $this->assertProfileOfAccount($account, $gameProfile);
@@ -96,7 +96,7 @@ class ApiGameProfilesController extends AbstractController
     #[Route('/gameProfiles/{gameProfile}/settings', name: 'update_settings', requirements: ['gameProfile' => '\d+'], methods: ['PATCH'])]
     public function apiGameProfilesUpdateSettings(
         Request $req,
-        #[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account,
+        #[MapEntity(message: 'Account not found.')] KurogamesAccount $account,
         #[MapEntity(message: 'Game profile not found.')] KurogamesGameProfile $gameProfile,
         DenormalizerInterface $denormalizer,
     ): Response {
@@ -120,7 +120,7 @@ class ApiGameProfilesController extends AbstractController
     #[Route('/gameProfiles/{gameProfile}/pulls/import-url', name: 'pulls_import_url', requirements: ['gameProfile' => '\d+'], methods: ['POST'])]
     public function apiGameProfilePullsImportUrl(
         #[CurrentUser] User $user,
-        #[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account,
+        #[MapEntity(message: 'Account not found.')] KurogamesAccount $account,
         #[MapEntity(message: 'Game profile not found.')] KurogamesGameProfile $gameProfile,
         #[MapRequestPayload] ImportConveneUrlRequest $payload,
         PullOperationTracker $operationTracker,
@@ -149,7 +149,7 @@ class ApiGameProfilesController extends AbstractController
 
         $profileId = (int) $gameProfile->getId();
         // An import that stopped responding is closed here, and does not block this one
-        if (null !== $operationTracker->getLiveOperationForProfile($profileId)) {
+        if (null !== $operationTracker->getActiveOperationForProfile($profileId)) {
             throw new ConflictHttpException('A pull import is already in progress for this profile.');
         }
 
@@ -164,14 +164,13 @@ class ApiGameProfilesController extends AbstractController
         } catch (\Throwable) {
             // Nothing of the failure is kept: the exception may quote the message or the URL
             $operationTracker->failOperation($operationId, 'The import could not be queued.');
-            $operationTracker->forgetConveneUrl($operationId);
 
             throw new KurogamesException(self::QUEUE_FAILED_MESSAGE, null, Response::HTTP_SERVICE_UNAVAILABLE);
         }
 
         return $this->json([
             'success' => true,
-            'message' => 'Convene history import queued in background.',
+            'message' => 'Pull import queued in background.',
             'operation' => $operation,
         ], Response::HTTP_ACCEPTED);
     }
@@ -183,7 +182,7 @@ class ApiGameProfilesController extends AbstractController
     public function apiGameProfilePullsImportBackup(
         Request $req,
         #[CurrentUser] User $user,
-        #[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account,
+        #[MapEntity(message: 'Account not found.')] KurogamesAccount $account,
         #[MapEntity(message: 'Game profile not found.')] KurogamesGameProfile $gameProfile,
         PullBackupImporterManager $importerManager,
         PullOperationTracker $operationTracker,
@@ -212,7 +211,7 @@ class ApiGameProfilesController extends AbstractController
 
         $profileId = (int) $gameProfile->getId();
         // An import that stopped responding is closed here, and does not block this one
-        if (null !== $operationTracker->getLiveOperationForProfile($profileId)) {
+        if (null !== $operationTracker->getActiveOperationForProfile($profileId)) {
             throw new ConflictHttpException('A pull import is already in progress for this profile.');
         }
 
@@ -267,7 +266,7 @@ class ApiGameProfilesController extends AbstractController
 
     #[Route('/gameProfiles/{gameProfile}/pulls/operations/{operationId}', name: 'pulls_operation_status', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilePullsOperationStatus(
-        #[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account,
+        #[MapEntity(message: 'Account not found.')] KurogamesAccount $account,
         #[MapEntity(message: 'Game profile not found.')] KurogamesGameProfile $gameProfile,
         string $operationId,
         PullOperationTracker $operationTracker,
@@ -288,7 +287,7 @@ class ApiGameProfilesController extends AbstractController
     #[Route('/gameProfiles/{gameProfile}/pulls/overview', name: 'pulls_overview', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilePullsOverview(
         Request $req,
-        #[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account,
+        #[MapEntity(message: 'Account not found.')] KurogamesAccount $account,
         #[MapEntity(message: 'Game profile not found.')] KurogamesGameProfile $gameProfile,
         KurogamesPullRepository $pullRepository,
         KurogamesPullStatsCalculator $statsCalculator,
@@ -345,14 +344,14 @@ class ApiGameProfilesController extends AbstractController
             'available_backup_importers' => $importerManager->getMetadataForGameService($gameService),
             'mercure_topic' => $mercureTopic,
             // Stale-aware: an import that stopped responding must not keep the import buttons disabled
-            'active_operation' => $operationTracker->getLiveOperationForProfile((int) $gameProfile->getId()),
+            'active_operation' => $operationTracker->getActiveOperationForProfile((int) $gameProfile->getId()),
         ]);
     }
 
     #[Route('/gameProfiles/{gameProfile}/pulls', name: 'pulls_list', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilePullsList(
         Request $req,
-        #[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account,
+        #[MapEntity(message: 'Account not found.')] KurogamesAccount $account,
         #[MapEntity(message: 'Game profile not found.')] KurogamesGameProfile $gameProfile,
         KurogamesPullRepository $pullRepository,
         KurogamesPullStatsCalculator $statsCalculator,
@@ -401,7 +400,7 @@ class ApiGameProfilesController extends AbstractController
     #[Route('/gameProfiles/{gameProfile}/pulls/card', name: 'pulls_card', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilePullsCard(
         #[CurrentUser] User $user,
-        #[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account,
+        #[MapEntity(message: 'Account not found.')] KurogamesAccount $account,
         #[MapEntity(message: 'Game profile not found.')] KurogamesGameProfile $gameProfile,
         KurogamesPullCardBuilder $cardBuilder,
         PullCardRenderer $cardRenderer,
@@ -427,7 +426,7 @@ class ApiGameProfilesController extends AbstractController
      */
     #[Route('/gameProfiles/{gameProfile}/pulls/manual/suggestions', name: 'pulls_manual_suggestions', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilePullsManualSuggestions(
-        #[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account,
+        #[MapEntity(message: 'Account not found.')] KurogamesAccount $account,
         #[MapEntity(message: 'Game profile not found.')] KurogamesGameProfile $gameProfile,
         ManualPullService $manualPullService,
         PullItemIconUrlBuilder $iconUrlBuilder,
@@ -445,7 +444,7 @@ class ApiGameProfilesController extends AbstractController
 
     #[Route('/gameProfiles/{gameProfile}/pulls/manual', name: 'pulls_manual_create', requirements: ['gameProfile' => '\d+'], methods: ['POST'])]
     public function apiGameProfilePullsManualCreate(
-        #[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account,
+        #[MapEntity(message: 'Account not found.')] KurogamesAccount $account,
         #[MapEntity(message: 'Game profile not found.')] KurogamesGameProfile $gameProfile,
         #[MapRequestPayload] CreateManualPullRequest $payload,
         ManualPullService $manualPullService,
@@ -460,7 +459,7 @@ class ApiGameProfilesController extends AbstractController
 
     #[Route('/gameProfiles/{gameProfile}/pulls/{pull}/declared-pity', name: 'pulls_declared_pity', requirements: ['gameProfile' => '\d+', 'pull' => '\d+'], methods: ['PATCH'])]
     public function apiGameProfilePullsDeclaredPity(
-        #[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account,
+        #[MapEntity(message: 'Account not found.')] KurogamesAccount $account,
         #[MapEntity(message: 'Game profile not found.')] KurogamesGameProfile $gameProfile,
         #[MapEntity(message: 'Pull not found.')] KurogamesPull $pull,
         #[MapRequestPayload] DeclarePityRequest $payload,
@@ -477,7 +476,7 @@ class ApiGameProfilesController extends AbstractController
 
     #[Route('/gameProfiles/{gameProfile}/pulls/{pull}', name: 'pulls_manual_delete', requirements: ['gameProfile' => '\d+', 'pull' => '\d+'], methods: ['DELETE'])]
     public function apiGameProfilePullsManualDelete(
-        #[MapEntity(message: 'Kuro Games account not found.')] KurogamesAccount $account,
+        #[MapEntity(message: 'Account not found.')] KurogamesAccount $account,
         #[MapEntity(message: 'Game profile not found.')] KurogamesGameProfile $gameProfile,
         #[MapEntity(message: 'Pull not found.')] KurogamesPull $pull,
         ManualPullService $manualPullService,

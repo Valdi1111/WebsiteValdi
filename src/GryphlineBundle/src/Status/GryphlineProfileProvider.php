@@ -2,7 +2,6 @@
 
 namespace App\GryphlineBundle\Status;
 
-use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\Game\GameAccountInterface;
 use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Model\Game\RuntimeAccountDataInterface;
@@ -23,10 +22,7 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
  */
 class GryphlineProfileProvider extends AbstractGameProfileProvider
 {
-    /**
-     * Game biz => [slug, aliases].
-     */
-    private const array SLUGS = [
+    protected const array SLUGS = [
         'endfield' => ['ake', ['endfield', 'arknights-endfield']],
     ];
 
@@ -34,11 +30,12 @@ class GryphlineProfileProvider extends AbstractGameProfileProvider
      * @param ServiceCollectionInterface<GameInterface> $locatorByGameBiz
      */
     public function __construct(
-        private readonly GryphlineAccountRepository $accountRepository,
-        private readonly GryphlineGameProfileRepository $gameProfileRepository,
+        GryphlineAccountRepository $accountRepository,
+        GryphlineGameProfileRepository $gameProfileRepository,
         #[AutowireLocator(services: 'gryphline.game.biz', indexAttribute: 'key')]
-        private readonly ServiceCollectionInterface $locatorByGameBiz,
+        ServiceCollectionInterface $locatorByGameBiz,
     ) {
+        parent::__construct($accountRepository, $gameProfileRepository, $locatorByGameBiz);
     }
 
     public function getKey(): string
@@ -51,54 +48,22 @@ class GryphlineProfileProvider extends AbstractGameProfileProvider
         return GryphlineGameProfile::class;
     }
 
-    public function findProfilesOf(User $user): array
+    public function getSettings(): array
     {
-        $profiles = [];
-        foreach ($this->accountRepository->findBy(['user' => $user], ['id' => 'ASC']) as $account) {
-            foreach ($account->getGameProfiles() as $profile) {
-                $profiles[] = $profile;
-            }
-        }
-
-        return self::activeInOrder($profiles);
+        return GryphlineProfileSettings::all();
     }
 
     /**
      * An expired SKPort session is routine (the game service renews it from the account token on the next call):
      * only a failed renewal needs the user.
      */
-    public function getSettings(): array
-    {
-        return GryphlineProfileSettings::all();
-    }
-
     public function getAccountHealth(GameAccountInterface $account): AccountHealth
     {
         if ($account instanceof GryphlineAccount && $account->isTokenRefreshFailed() === true) {
-            return AccountHealth::problem('The SKPort session could not be refreshed: log in again on the site.');
+            return AccountHealth::problem('The Gryphline session has expired: log in again on the site.');
         }
 
         return AccountHealth::ok();
-    }
-
-    protected function createGameDescriptors(): iterable
-    {
-        /** @var GameInterface $service */
-        foreach ($this->locatorByGameBiz as $gameBiz => $service) {
-            yield $this->describeGame((string) $gameBiz, $service->getGameName(), $service->getIcon(), self::SLUGS);
-        }
-    }
-
-    protected function findProfile(int $profileId): ?GryphlineGameProfile
-    {
-        return $this->gameProfileRepository->find($profileId);
-    }
-
-    protected function findGameService(GameProfileInterface $profile): ?GameInterface
-    {
-        $gameBiz = $profile->getGameBiz();
-
-        return $gameBiz !== null && $this->locatorByGameBiz->has($gameBiz) ? $this->locatorByGameBiz->get($gameBiz) : null;
     }
 
     /**

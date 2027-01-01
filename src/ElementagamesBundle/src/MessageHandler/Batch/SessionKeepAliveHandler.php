@@ -2,7 +2,7 @@
 
 namespace App\ElementagamesBundle\MessageHandler\Batch;
 
-use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\GamesBundle\Presenter\AccountSessionPresenter;
 use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\ElementagamesBundle\Entity\ElementagamesAccount;
 use App\ElementagamesBundle\Exception\ElementagamesUnavailableException;
@@ -86,16 +86,10 @@ class SessionKeepAliveHandler
 
     public function notifyStatus(ElementagamesAccount $account, bool $recovered): void
     {
-        $accountId = $account->getId();
-        $notification = new UniversalEmbed()
-            ->setTitle($recovered ? 'Elementa Games Session Restored' : 'Elementa Games Session Expired')
-            ->setDescription($recovered
-                ? "The session of Elementa Games account #{$accountId} is working again."
-                : "Elementa Games refused the session of account #{$accountId}: log in again on the site (Re-login).")
-            ->setColor($recovered ? 0x57F287 : 0xED4245)
-            ->setFooterText('Elementa Games account')
-            ->setTimestamp(new \DateTimeImmutable());
+        $now = new \DateTimeImmutable();
 
-        $this->notificationService->sendToUser($account->getUser(), $notification);
+        $this->notificationService->sendToUser($account->getUser(), $recovered
+            ? AccountSessionPresenter::restored('Elementa Games', 'Elementa Games', $account->getId(), $now)
+            : AccountSessionPresenter::lost('Elementa Games', 'Elementa Games', $account->getId(), 'Code redemption is paused until then.', $now));
     }
 }

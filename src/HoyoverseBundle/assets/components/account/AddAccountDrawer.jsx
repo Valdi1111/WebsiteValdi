@@ -3,12 +3,11 @@ import {
     CheckCircleOutlined,
     CloseCircleOutlined,
     KeyOutlined,
-    LockOutlined,
     LoginOutlined,
-    MailOutlined,
-    UserOutlined,
 } from "@ant-design/icons";
 import CaptchaStep from "@GamesBundle/components/account/CaptchaStep";
+import CredentialsStep from "@GamesBundle/components/account/CredentialsStep";
+import EmailCodeStep from "@GamesBundle/components/account/EmailCodeStep";
 import useLoginWizard from "@GamesBundle/components/account/useLoginWizard";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { Alert, Button, Descriptions, Form, Input, Space, Tabs, Tag } from "antd";
@@ -24,15 +23,11 @@ export default function AddAccountDrawer({
 }) {
     const api = useBackendApi();
     const [cookieForm] = Form.useForm();
-    const [loginForm] = Form.useForm();
-    const [emailForm] = Form.useForm();
 
     const [activeTab, setActiveTab] = useState("login");
-    const [resendCooldown, setResendCooldown] = useState(0);
 
     const rawCookie = Form.useWatch("cookie", cookieForm);
 
-    // Wizard steps: credentials | captcha | email_verification (HoYoverse-specific)
     const wizard = useLoginWizard({
         api,
         reloginAccount,
@@ -40,20 +35,8 @@ export default function AddAccountDrawer({
             cookieForm.resetFields();
             onLoginSuccess?.(account);
         },
-        onStatus: (data, { setStep }) => {
-            if (data.status === "email_verification_required") {
-                setStep("email_verification");
-                setResendCooldown(60);
-            }
-        },
-        // The email form is not reset here: it may never have been mounted (antd warns about
-        // unconnected useForm instances) and preserve={false} already clears it on unmount.
-        onReset: () => {
-            setResendCooldown(0);
-            loginForm.resetFields();
-        },
     });
-    const { step: wizardStep, loginSessionId, loading: wizardLoading, reset: resetWizard } = wizard;
+    const { step: wizardStep, loginSessionId, reset: resetWizard } = wizard;
 
     useEffect(() => {
         if (open) {
@@ -62,16 +45,6 @@ export default function AddAccountDrawer({
             cookieForm.resetFields();
         }
     }, [open, reloginAccount, resetWizard, cookieForm]);
-
-    useEffect(() => {
-        if (resendCooldown <= 0) {
-            return;
-        }
-        const timer = setInterval(() => {
-            setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
-        }, 1000);
-        return () => clearInterval(timer);
-    }, [resendCooldown]);
 
     const parsedTokens = useMemo(() => {
         if (!rawCookie || typeof rawCookie !== "string") {
@@ -103,32 +76,6 @@ export default function AddAccountDrawer({
         onCancel();
     };
 
-    const handleLoginStart = (values) => {
-        wizard.start({
-            account: values.account?.trim(),
-            password: values.password,
-        });
-    };
-
-    const handleVerifyEmail = (values) => {
-        if (!loginSessionId) {
-            return;
-        }
-        wizard.run(api.withErrorHandling().accounts().loginVerifyEmail({
-            login_session_id: loginSessionId,
-            code: values.code?.trim(),
-        }));
-    };
-
-    const handleResendEmail = () => {
-        if (!loginSessionId || resendCooldown > 0) {
-            return;
-        }
-        wizard.run(api.withErrorHandling().accounts().loginResendEmail({
-            login_session_id: loginSessionId,
-        }));
-    };
-
     const handleCookieFinish = (values) => {
         const payload = reloginAccount
             ? { ...values, account_id: reloginAccount.id }
@@ -136,114 +83,38 @@ export default function AddAccountDrawer({
         onSubmit(payload, () => cookieForm.resetFields());
     };
 
-    const renderLoginWizard = () => {
+    const renderLoginTab = () => {
         if (wizardStep === "captcha" && loginSessionId) {
             return (
                 <CaptchaStep
                     frameUrl={api.accounts().getGeetestFrameUrl(loginSessionId)}
                     onSuccess={wizard.submitCaptcha}
-                    submitting={wizardLoading}
-                    onBack={resetWizard}
+                    submitting={wizard.loading}
+                    onBack={wizard.back}
                     onCancel={handleClose}
                 />
             );
         }
 
-        if (wizardStep === "email_verification") {
+        if (wizardStep === "email_code") {
             return (
-                <Form form={emailForm} layout="vertical" preserve={false} onFinish={handleVerifyEmail}>
-                    <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-                        <Alert
-                            type="info"
-                            showIcon
-                            title="Email Verification Required"
-                            description="HoYoverse sent a verification code to your registered email address to authorize this device. Enter the 6-digit code below."
-                        />
-
-                        <Form.Item
-                            label="Verification Code"
-                            name="code"
-                            rules={[{ required: true, message: "Please enter the verification code" }]}
-                        >
-                            <Input
-                                prefix={<MailOutlined />}
-                                placeholder="Enter 6-digit verification code"
-                                maxLength={8}
-                                autoComplete="one-time-code"
-                            />
-                        </Form.Item>
-
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                            <Button
-                                onClick={handleResendEmail}
-                                disabled={wizardLoading || resendCooldown > 0}
-                            >
-                                {resendCooldown > 0 ? `Resend Code (${resendCooldown}s)` : "Resend Code"}
-                            </Button>
-
-                            <Space>
-                                <Button onClick={resetWizard} disabled={wizardLoading}>
-                                    Back
-                                </Button>
-                                <Button onClick={handleClose} disabled={wizardLoading}>
-                                    Cancel
-                                </Button>
-                                <Button type="primary" htmlType="submit" loading={wizardLoading}>
-                                    Verify & Sign In
-                                </Button>
-                            </Space>
-                        </div>
-                    </Space>
-                </Form>
+                <EmailCodeStep
+                    wizard={wizard}
+                    description="HoYoverse sent a verification code to the email address of your account, to authorize this device. Enter it below to sign in."
+                    onCancel={handleClose}
+                />
             );
         }
 
         return (
-            <Form form={loginForm} layout="vertical" onFinish={handleLoginStart}>
-                <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-                    <Alert
-                        type="info"
-                        showIcon
-                        title="Direct HoYoverse Login (Auto-Renewal & Code Redemption)"
-                        description="Your credentials are encrypted with HoYoverse's RSA public key and used exclusively to generate stoken_v2, ltoken_v2, and cookie_token_v2. Your password is never stored. If you log in via Google/Apple/PSN without a HoYoverse password, link an email/password in your HoYoverse Account Center or use the 'Paste Cookie' tab."
-                    />
-
-                    <Form.Item
-                        label="Email or Username"
-                        name="account"
-                        rules={[{ required: true, message: "Please enter your HoYoverse email or username" }]}
-                    >
-                        <Input
-                            prefix={<UserOutlined />}
-                            placeholder="user@example.com"
-                            autoComplete="username"
-                        />
-                    </Form.Item>
-
-                    <Form.Item
-                        label="Password"
-                        name="password"
-                        rules={[{ required: true, message: "Please enter your password" }]}
-                    >
-                        <Input.Password
-                            prefix={<LockOutlined />}
-                            placeholder="Enter your HoYoverse password"
-                            autoComplete="current-password"
-                        />
-                    </Form.Item>
-
-                    <Form.Item style={{ marginBottom: 0, textAlign: "right" }}>
-                        <Space>
-                            <Button onClick={handleClose} disabled={wizardLoading}>
-                                Cancel
-                            </Button>
-                            <Button type="primary" htmlType="submit" icon={<LoginOutlined />} loading={wizardLoading}>
-                                {reloginAccount ? "Re-login" : "Sign In"}
-                            </Button>
-                        </Space>
-                    </Form.Item>
-                </Space>
-            </Form>
+            <CredentialsStep
+                wizard={wizard}
+                provider="HoYoverse"
+                description="Your credentials are encrypted and sent only to the login server of HoYoverse, and your password is never stored. This login also enables the automatic renewal of the session and the redemption of codes. Accounts created with Google, Apple or PSN need a password set in the HoYoverse Account Center first, or the 'Paste Cookie' tab."
+                reloginAccount={reloginAccount}
+                withUsername
+                onCancel={handleClose}
+            />
         );
     };
 
@@ -341,14 +212,14 @@ export default function AddAccountDrawer({
                                         type="success"
                                         showIcon
                                         title="Code Redemption Enabled"
-                                        description="All 3 redemption tokens (cookie_token_v2, account_mid_v2, and account_id_v2) are present. Automatic promo code redemption will be functional."
+                                        description="All 3 redemption tokens (cookie_token_v2, account_mid_v2, and account_id_v2) are present. New codes are redeemed automatically."
                                     />
                                 ) : (
                                     <Alert
                                         type="warning"
                                         showIcon
                                         title="Code Redemption Disabled"
-                                        description="Missing one or more redemption tokens (cookie_token_v2, account_mid_v2, account_id_v2). Daily check-in and stamina checks will work, but automatic promo code redemption will not be supported."
+                                        description="Missing one or more redemption tokens (cookie_token_v2, account_mid_v2, account_id_v2). Daily check-in and stamina checks will work, but new codes are only notified."
                                     />
                                 )}
                             </>
@@ -388,10 +259,10 @@ export default function AddAccountDrawer({
                         label: (
                             <Space size={6}>
                                 <LoginOutlined />
-                                <span>Login with HoYoverse</span>
+                                <span>Login</span>
                             </Space>
                         ),
-                        children: renderLoginWizard(),
+                        children: renderLoginTab(),
                     },
                     {
                         key: "cookie",

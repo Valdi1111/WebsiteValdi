@@ -6,7 +6,7 @@ use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
 use App\PerfectworldBundle\Entity\PerfectworldPull;
 use App\PerfectworldBundle\Model\Pull\ImportedPullRecord;
 use App\PerfectworldBundle\Model\Pull\PullBackupImporterInterface;
-use App\PerfectworldBundle\Model\Pull\PullFileInspection;
+use App\GamesBundle\Model\Pull\PullFileInspection;
 use App\PerfectworldBundle\Service\Catalog\NteCatalog;
 use App\PerfectworldBundle\Service\NevernessToEvernessService;
 

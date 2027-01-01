@@ -4,7 +4,7 @@ namespace App\ElementagamesBundle\Controller;
 
 use App\CoreBundle\Entity\User;
 use App\ElementagamesBundle\Entity\ElementagamesAccount;
-use App\ElementagamesBundle\Model\Auth\StartLoginRequest;
+use App\GamesBundle\Model\Auth\StartLoginRequest;
 use App\ElementagamesBundle\Service\ElementagamesAuthService;
 use App\ElementagamesBundle\Service\TencentCaptchaFrameRenderer;
 use App\GamesBundle\Model\Auth\LoginStepResult;
@@ -38,7 +38,7 @@ class ApiAccountAuthController extends AbstractController
         #[CurrentUser] User $user,
         #[MapRequestPayload] StartLoginRequest $payload,
     ): Response {
-        return $this->jsonStepResult($this->authService->startLogin($user, $payload->getEmail(), $payload->getPassword()));
+        return $this->jsonStepResult($this->authService->startLogin($user, $payload->email, $payload->password));
     }
 
     #[Route('/{account}/relogin/start', name: 'relogin_start', requirements: ['account' => '\d+'], methods: ['POST'])]
@@ -48,7 +48,7 @@ class ApiAccountAuthController extends AbstractController
         #[MapEntity(message: 'Account not found.')] ElementagamesAccount $account,
         #[MapRequestPayload] StartLoginRequest $payload,
     ): Response {
-        return $this->jsonStepResult($this->authService->startLogin($user, $payload->getEmail(), $payload->getPassword(), $account));
+        return $this->jsonStepResult($this->authService->startLogin($user, $payload->email, $payload->password, $account));
     }
 
     #[Route('/login/captcha', name: 'login_captcha', methods: ['POST'])]

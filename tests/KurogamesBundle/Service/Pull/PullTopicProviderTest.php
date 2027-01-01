@@ -66,7 +66,7 @@ class PullTopicProviderTest extends TestCase
             return 'urn:uuid:test';
         });
 
-        return new PullOperationTracker(new ArrayAdapter(), $hub, 'games.test', null, null, $profiles);
+        return new PullOperationTracker(new ArrayAdapter(), $hub, 'games.test', null, $profiles);
     }
 
     private static function user(int $id): User

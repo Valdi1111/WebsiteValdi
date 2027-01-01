@@ -3,6 +3,7 @@
 namespace App\KurogamesBundle\MessageHandler\Batch;
 
 use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\GamesBundle\Presenter\AccountSessionPresenter;
 use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\KurogamesBundle\Exception\KurogamesAuthException;
@@ -124,13 +125,8 @@ class TokenRefreshBatchHandler
 
     private function createEmbed(int $accountId, bool $recovered): UniversalEmbed
     {
-        return new UniversalEmbed()
-            ->setTitle($recovered ? 'Kuro Games Session Restored' : 'Kuro Games Session Expired')
-            ->setDescription($recovered
-                ? \sprintf('The session of the Kuro Games account #%d works again: reminders are back.', $accountId)
-                : \sprintf('The session of the Kuro Games account #%d could not be renewed. Log in again on the site: reminders are paused until then.', $accountId))
-            ->setColor($recovered ? 0x57F287 : 0xED4245)
-            ->setFooterText('Kuro Games account')
-            ->setTimestamp($this->clock->now());
+        return $recovered
+            ? AccountSessionPresenter::restored('Kuro Games', 'Kuro Games', $accountId, $this->clock->now())
+            : AccountSessionPresenter::lost('Kuro Games', 'Kuro Games', $accountId, 'Reminders are paused until then.', $this->clock->now());
     }
 }

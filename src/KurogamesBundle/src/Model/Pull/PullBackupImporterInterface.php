@@ -2,34 +2,15 @@
 
 namespace App\KurogamesBundle\Model\Pull;
 
+use App\GamesBundle\Model\Pull\BackupImporterInterface;
+use App\GamesBundle\Model\Pull\PullFileInspection;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
-use App\KurogamesBundle\Model\Game\GameInterface;
 
 /**
  * Pull history importer for one third-party export format (tagged via _instanceof in services.yaml).
  */
-interface PullBackupImporterInterface
+interface PullBackupImporterInterface extends BackupImporterInterface
 {
-    public static function getKey(): string;
-
-    public function getLabel(): string;
-
-    public function getDescription(): string;
-
-    /**
-     * Accepted file extensions (e.g. ['.json']).
-     *
-     * @return list<string>
-     */
-    public function getAcceptedExtensions(): array;
-
-    /**
-     * Game services this importer applies to.
-     *
-     * @return list<class-string<GameInterface>>
-     */
-    public static function getSupportedGameServices(): array;
-
     /**
      * Fast structural validation of the file, run synchronously before queueing.
      *

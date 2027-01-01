@@ -88,6 +88,8 @@ class HoyoverseGameProfileNormalizer extends AbstractGameProfileNormalizer
                     && $gameService instanceof HasManualPullsInterface
                     && $gameService instanceof HasSRankHistoryImportInterface
                     && $this->cookieUtils?->tryParseCookie($data->getAccount()?->getCookie()) !== null;
+                // The other games only notify their codes (label of the setting)
+                $result['has_web_redemption'] = $gameService instanceof HasAutoCodeRedemptionInterface;
                 // Codes redeemed from the site: the game has a web redemption, and the account the tokens for it
                 $result['supports_code_redeem'] = $gameService instanceof HasAutoCodeRedemptionInterface
                     && $this->cookieUtils?->tryParseCookie($data->getAccount()?->getCookie())?->canRedeemCodes() === true;

@@ -11,35 +11,78 @@ use App\GamesBundle\Model\Profile\GameDescriptor;
 use App\GamesBundle\Model\Profile\GameProfileContext;
 use App\GamesBundle\Model\Profile\GameProfileProviderInterface;
 use App\GamesBundle\Model\Profile\GameProfileRef;
+use Doctrine\ORM\EntityRepository;
+use Symfony\Contracts\Service\ServiceCollectionInterface;
 
 /**
- * Shared part of the provider adapters: game descriptors by game biz, ownership by user id, profile order and the
- * context. A provider supplies its games, how to find a profile and its game service, and its runtime account data.
+ * Shared part of the provider adapters: the profiles and the game services of the provider, game descriptors by game
+ * biz, ownership by user id, profile order and the context. A provider supplies its repositories, its game services and
+ * their slugs, the health of an account and, when it reads an API, its runtime account data.
  */
 abstract class AbstractGameProfileProvider implements GameProfileProviderInterface
 {
+    /**
+     * Game biz => [slug, aliases]. A game service missing here gets a slug derived from its name.
+     *
+     * @var array<string, array{0: string, 1?: list<string>}>
+     */
+    protected const array SLUGS = [];
+
     /** @var array<string, GameDescriptor>|null */
     private ?array $games = null;
 
     /**
-     * @return iterable<GameDescriptor> one per game service of the provider
+     * @param EntityRepository                   $accountRepository     accounts with a user and game profiles
+     * @param EntityRepository                   $gameProfileRepository
+     * @param ServiceCollectionInterface<object> $locatorByGameBiz      game services of the provider
      */
-    abstract protected function createGameDescriptors(): iterable;
+    public function __construct(
+        private readonly EntityRepository $accountRepository,
+        private readonly EntityRepository $gameProfileRepository,
+        private readonly ServiceCollectionInterface $locatorByGameBiz,
+    ) {
+    }
+
+    /**
+     * @return iterable<GameDescriptor> one per game service of the provider, in the order of the locator
+     */
+    protected function createGameDescriptors(): iterable
+    {
+        foreach ($this->locatorByGameBiz as $gameBiz => $gameService) {
+            yield $this->describeGame((string) $gameBiz, $gameService->getGameName(), $this->getGameIconUrl($gameService), static::SLUGS);
+        }
+    }
+
+    protected function getGameIconUrl(object $gameService): ?string
+    {
+        return $gameService->getIcon();
+    }
 
     /**
      * Profile with this id, whoever owns it; null when it does not exist.
      */
-    abstract protected function findProfile(int $profileId): ?GameProfileInterface;
+    protected function findProfile(int $profileId): ?GameProfileInterface
+    {
+        return $this->gameProfileRepository->find($profileId);
+    }
 
     /**
      * Game service of the profile, or null when the provider has none for its game.
      */
-    abstract protected function findGameService(GameProfileInterface $profile): ?object;
+    protected function findGameService(GameProfileInterface $profile): ?object
+    {
+        $gameBiz = $profile->getGameBiz();
+
+        return $gameBiz !== null && $this->locatorByGameBiz->has($gameBiz) ? $this->locatorByGameBiz->get($gameBiz) : null;
+    }
 
     /**
      * Runtime account data the game service reads the API with, or null for a provider without API data.
      */
-    abstract protected function createAccountData(GameProfileInterface $profile, object $gameService): ?RuntimeAccountDataInterface;
+    protected function createAccountData(GameProfileInterface $profile, object $gameService): ?RuntimeAccountDataInterface
+    {
+        return null;
+    }
 
     public function getEndgameDaysBeforeEnd(HasEndgamesInterface $game, EndgameDefinition $mode): int
     {
@@ -63,6 +106,18 @@ abstract class AbstractGameProfileProvider implements GameProfileProviderInterfa
         $gameBiz = $profile->getGameBiz();
 
         return $gameBiz !== null ? $this->getGames()[$gameBiz] ?? null : null;
+    }
+
+    public function findProfilesOf(User $user): array
+    {
+        $profiles = [];
+        foreach ($this->accountRepository->findBy(['user' => $user], ['id' => 'ASC']) as $account) {
+            foreach ($account->getGameProfiles() as $profile) {
+                $profiles[] = $profile;
+            }
+        }
+
+        return self::activeInOrder($profiles);
     }
 
     public function findProfileOf(User $user, int $profileId): ?GameProfileInterface

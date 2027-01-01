@@ -131,6 +131,7 @@ class ApiGameProfilePullsControllerTest extends TestCase
             $manager,
             new LockFactory(new InMemoryStore()),
             new MockClock(),
+            new NullLogger(),
         );
         $bus = $this->createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willReturnCallback(function (object $message): Envelope {

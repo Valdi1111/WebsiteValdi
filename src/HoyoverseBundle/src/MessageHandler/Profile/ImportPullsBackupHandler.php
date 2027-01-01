@@ -38,6 +38,12 @@ class ImportPullsBackupHandler
         $requeued = false;
 
         try {
+            if ($this->operationTracker->isClosed($operationId)) {
+                $this->logger->notice('Pull import skipped: its operation is closed.', ['operation_id' => $operationId, 'profile_id' => $message->getGameProfileId()]);
+
+                return;
+            }
+
             $profile = $this->profileRepository->find($message->getGameProfileId());
             if ($profile === null) {
                 $this->operationTracker->failOperation($operationId, sprintf('Game profile #%d not found.', $message->getGameProfileId()));
@@ -86,14 +92,14 @@ class ImportPullsBackupHandler
             }
 
             $this->logger->error(sprintf('Backup import %s timed out waiting for profile lock: %s', $operationId, $e->getMessage()));
-            $this->operationTracker->failOperation($operationId, 'Profile remained busy for too long. Please try again shortly.');
+            $this->operationTracker->failOperation($operationId, 'Another pull operation is running for this profile. Try again in a moment.');
         } catch (\Throwable $e) {
             $this->logger->error(sprintf('Backup import %s failed: %s', $operationId, $e->getMessage()), [
                 'profile_id' => $message->getGameProfileId(),
                 'importer' => $message->getImporterKey(),
                 'exception' => $e,
             ]);
-            $this->operationTracker->failOperation($operationId, $e->getMessage());
+            $this->operationTracker->failOperation($operationId, PullOperationTracker::describeFailure($e));
         } finally {
             if ($shouldCleanup && !$requeued && $filePath !== '' && is_file($filePath)) {
                 @unlink($filePath);

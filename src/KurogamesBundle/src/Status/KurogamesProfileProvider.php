@@ -2,7 +2,6 @@
 
 namespace App\KurogamesBundle\Status;
 
-use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\Game\GameAccountInterface;
 use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Model\Game\RuntimeAccountDataInterface;
@@ -23,10 +22,7 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
  */
 class KurogamesProfileProvider extends AbstractGameProfileProvider
 {
-    /**
-     * Game biz => [slug, aliases].
-     */
-    private const array SLUGS = [
+    protected const array SLUGS = [
         'wuwa' => ['ww', ['wuwa', 'wuthering-waves']],
     ];
 
@@ -34,11 +30,12 @@ class KurogamesProfileProvider extends AbstractGameProfileProvider
      * @param ServiceCollectionInterface<GameInterface> $locatorByGameBiz
      */
     public function __construct(
-        private readonly KurogamesAccountRepository $accountRepository,
-        private readonly KurogamesGameProfileRepository $gameProfileRepository,
+        KurogamesAccountRepository $accountRepository,
+        KurogamesGameProfileRepository $gameProfileRepository,
         #[AutowireLocator(services: 'kurogames.game.biz', indexAttribute: 'key')]
-        private readonly ServiceCollectionInterface $locatorByGameBiz,
+        ServiceCollectionInterface $locatorByGameBiz,
     ) {
+        parent::__construct($accountRepository, $gameProfileRepository, $locatorByGameBiz);
     }
 
     public function getKey(): string
@@ -49,18 +46,6 @@ class KurogamesProfileProvider extends AbstractGameProfileProvider
     public function getProfileClass(): string
     {
         return KurogamesGameProfile::class;
-    }
-
-    public function findProfilesOf(User $user): array
-    {
-        $profiles = [];
-        foreach ($this->accountRepository->findBy(['user' => $user], ['id' => 'ASC']) as $account) {
-            foreach ($account->getGameProfiles() as $profile) {
-                $profiles[] = $profile;
-            }
-        }
-
-        return self::activeInOrder($profiles);
     }
 
     public function getSettings(): array
@@ -75,30 +60,10 @@ class KurogamesProfileProvider extends AbstractGameProfileProvider
     public function getAccountHealth(GameAccountInterface $account): AccountHealth
     {
         if ($account instanceof KurogamesAccount && true === $account->isTokenRefreshFailed()) {
-            return AccountHealth::problem('The Kuro Games session could not be refreshed: log in again on the site.');
+            return AccountHealth::problem('The Kuro Games session has expired: log in again on the site.');
         }
 
         return AccountHealth::ok();
-    }
-
-    protected function createGameDescriptors(): iterable
-    {
-        /** @var GameInterface $service */
-        foreach ($this->locatorByGameBiz as $gameBiz => $service) {
-            yield $this->describeGame((string) $gameBiz, $service->getGameName(), $service->getIcon(), self::SLUGS);
-        }
-    }
-
-    protected function findProfile(int $profileId): ?KurogamesGameProfile
-    {
-        return $this->gameProfileRepository->find($profileId);
-    }
-
-    protected function findGameService(GameProfileInterface $profile): ?GameInterface
-    {
-        $gameBiz = $profile->getGameBiz();
-
-        return null !== $gameBiz && $this->locatorByGameBiz->has($gameBiz) ? $this->locatorByGameBiz->get($gameBiz) : null;
     }
 
     /**

@@ -76,7 +76,7 @@ class ApiGameProfilesPullsControllerTest extends TestCase
         $this->projectDir = sys_get_temp_dir().'/valdi_kuro_ctrl_test_'.bin2hex(random_bytes(6));
         mkdir($this->projectDir, 0775, true);
         $this->clock = new MockClock();
-        $this->tracker = new PullOperationTracker(new ArrayAdapter(), $this->createStub(HubInterface::class), 'games.test', null, $this->clock);
+        $this->tracker = new PullOperationTracker(new ArrayAdapter(), $this->createStub(HubInterface::class), 'games.test', clock: $this->clock);
     }
 
     protected function tearDown(): void
@@ -332,7 +332,7 @@ class ApiGameProfilesPullsControllerTest extends TestCase
         $manualPullService->method('realign')->willReturn(new FillerPlan());
         $merger = new ConveneRecordMerger($this->createStub(EntityManagerInterface::class), $this->createStub(KurogamesPullRepository::class), $manualPullService, new WwCatalog(new ArrayAdapter()));
 
-        return [$manager, new PullBackupImportService($manager, $merger, new LockFactory(new InMemoryStore()))];
+        return [$manager, new PullBackupImportService($manager, $merger, new LockFactory(new InMemoryStore()), new NullLogger())];
     }
 
     /**
@@ -495,8 +495,8 @@ class ApiGameProfilesPullsControllerTest extends TestCase
         $this->clock->modify('+6 minutes');
         $this->assertNull($overview()['active_operation']);
         $this->assertSame('failed', $this->tracker->getOperation($operation['id'])['status']);
-        $this->assertSame([['key' => 'wuwatracker', 'label' => 'wuwatracker.com', 'accepted_extensions' => ['.json'], 'accept' => '.json']], array_map(
-            static fn (array $importer): array => array_intersect_key($importer, ['key' => 1, 'label' => 1, 'accepted_extensions' => 1, 'accept' => 1]),
+        $this->assertSame([['key' => 'wuwatracker', 'label' => 'wuwatracker.com', 'accept' => '.json']], array_map(
+            static fn (array $importer): array => array_intersect_key($importer, ['key' => 1, 'label' => 1, 'accept' => 1]),
             $data['available_backup_importers'],
         ));
 

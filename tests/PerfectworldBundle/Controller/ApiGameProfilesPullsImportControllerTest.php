@@ -142,6 +142,7 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
             new LockFactory(new InMemoryStore()),
             $this->createStub(ManualPullService::class),
             new ServiceLocator([]),
+            new NullLogger(),
         );
 
         $bus = $this->createStub(MessageBusInterface::class);

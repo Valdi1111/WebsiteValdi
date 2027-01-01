@@ -345,7 +345,7 @@ class ImportConveneRecordsHandlerTest extends TestCase
 
         $operation = $this->tracker->getOperation($operationId);
         $this->assertSame('failed', $operation['banners']['4']['status']);
-        $this->assertSame('Another pull operation is running for this profile.', $operation['banners']['4']['error']);
+        $this->assertSame('Another pull operation is running for this profile. Try again in a moment.', $operation['banners']['4']['error']);
         $this->assertSame('running', $operation['status']);
         $this->assertSame([5, 0], [$this->dispatched[0]['message']->getCardPoolType(), $this->dispatched[0]['message']->getLockAttempt()]);
     }

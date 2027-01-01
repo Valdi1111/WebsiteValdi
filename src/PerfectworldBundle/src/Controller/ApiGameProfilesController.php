@@ -144,7 +144,7 @@ class ApiGameProfilesController extends AbstractController
         }
 
         if ($operationTracker->hasActiveBackupImport((int) $gameProfile->getId())) {
-            throw new ConflictHttpException('A backup import is already in progress for this profile.');
+            throw new ConflictHttpException('A pull import is already in progress for this profile.');
         }
 
         $tempDir = $this->projectDir . '/var/tmp/perfectworld_pull_imports';
@@ -341,9 +341,6 @@ class ApiGameProfilesController extends AbstractController
     }
 
     /**
-     * S items a manual S of the banner can be (catalog only: NTE manual pulls need a catalog id).
-     */
-    /**
      * The shareable pulls card (PNG download): one banner, or every banner with pulls; see PullCardQuery.
      */
     #[Route('/gameProfiles/{gameProfile}/pulls/card', name: 'pulls_card', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
@@ -369,6 +366,9 @@ class ApiGameProfilesController extends AbstractController
         return $cardRenderer->renderResponse($card);
     }
 
+    /**
+     * S items a manual S of the banner can be (catalog only: NTE manual pulls need a catalog id).
+     */
     #[Route('/gameProfiles/{gameProfile}/pulls/manual/suggestions', name: 'pulls_manual_suggestions', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilePullsManualSuggestions(
         #[MapEntity(message: 'Account not found.')] PerfectworldAccount $account,
@@ -479,7 +479,7 @@ class ApiGameProfilesController extends AbstractController
     {
         $gameService = $this->getPullTrackerGame($gameProfile);
         if (!$gameService instanceof HasManualPullsInterface) {
-            throw new BadRequestHttpException('This game does not support manual pulls.');
+            throw new BadRequestHttpException('This game profile does not support manual pulls.');
         }
 
         return $gameService;

@@ -2,7 +2,7 @@
 
 namespace App\HoyoverseBundle\Service;
 
-use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\GamesBundle\Presenter\AccountSessionPresenter;
 use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Model\ParsedCookie;
@@ -47,11 +47,12 @@ class HoyolabSessionMonitor
         }
         $account->setCookieRefreshFailed(true);
 
-        $this->notificationService->sendToUser($account->getUser(), new UniversalEmbed()
-            ->setTitle('HoYoLAB Session Expired')
-            ->setDescription("HoYoLAB refused the session of account #{$account->getId()}: log in again on the site (Re-login). Check-in, reminders and code redemption are paused until then.")
-            ->setColor(0xED4245)
-            ->setFooterText('HoYoverse account')
-            ->setTimestamp($this->clock->now()));
+        $this->notificationService->sendToUser($account->getUser(), AccountSessionPresenter::lost(
+            'HoYoLAB',
+            'HoYoverse',
+            $account->getId(),
+            'Check-in, reminders and code redemption are paused until then.',
+            $this->clock->now(),
+        ));
     }
 }

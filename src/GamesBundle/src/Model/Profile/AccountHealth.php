@@ -32,7 +32,7 @@ final readonly class AccountHealth
     /**
      * A login that works until $expiresAt, which is not past: ok, with a warning in its last days.
      *
-     * @param string $login subject of the warning ("The Perfect World login")
+     * @param string $login subject of the warning ("The Perfect World session")
      */
     public static function validUntil(string $login, \DateTimeInterface $expiresAt, \DateTimeInterface $now): self
     {

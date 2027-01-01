@@ -2,12 +2,16 @@
 
 namespace App\GamesBundle\Service;
 
+use App\CoreBundle\Exception\UserFacingHttpExceptionInterface;
+use App\GamesBundle\Exception\PullImportFailedException;
 use App\GamesBundle\Model\Pull\PullImportProgress;
 use App\GamesBundle\Model\Pull\PullImportSummary;
 use App\GamesBundle\Model\Pull\PullOperationKind;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\Exception\ORMException;
 use Psr\Cache\CacheItemPoolInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Update;
@@ -19,6 +23,18 @@ use Symfony\Component\Uid\Uuid;
  */
 abstract class AbstractPullOperationTracker
 {
+    /** An import without an update for this long is dead (a live one writes every few seconds) */
+    public const int STALE_AFTER_SECONDS = 300;
+
+    public const string STALE_MESSAGE = 'The import stopped responding and was closed. Start it again.';
+    public const string UNEXPECTED_MESSAGE = 'Unexpected error during the import.';
+
+    /**
+     * The imports closed after STALE_AFTER_SECONDS. A sync is not here: its pages wait in the queue for their turn or
+     * for a retry, longer than that and without any update.
+     */
+    protected const array KINDS_CLOSED_WHEN_STALE = [PullOperationKind::BACKUP_IMPORT, PullOperationKind::S_RANK_HISTORY_IMPORT];
+
     private const int TTL_SECONDS = 3600;
     private const string KEY_OPERATION_PREFIX = 'pull_op_';
     private const string KEY_PROFILE_LATEST_PREFIX = 'pull_op_profile_';
@@ -30,6 +46,9 @@ abstract class AbstractPullOperationTracker
         private readonly HubInterface $mercureHub,
         private readonly ?string $gamesDomain = null,
         private readonly ?LoggerInterface $logger = null,
+        /** Game profiles of the provider: their owner and the date of their last import; null stores and finds nothing */
+        private readonly ?EntityRepository $profileRepository = null,
+        private readonly ?ClockInterface $clock = null,
     ) {
     }
 
@@ -56,39 +75,34 @@ abstract class AbstractPullOperationTracker
 
     /**
      * The user owning a game profile (its account's user), or null when unknown: its updates go to that user's topic.
-     * Read once, when an operation starts (owner_id); the provider bundles read their profile repository. Must never
-     * throw: tracking an operation never breaks the work it tracks.
+     * Read once, when an operation starts (owner_id).
      */
-    protected function getProfileOwnerId(int $profileId): ?int
+    private function getProfileOwnerId(int $profileId): ?int
     {
-        return null;
-    }
-
-    /**
-     * Repository of the game profiles of the provider (entities with PullsImportTrait), where the date of the last
-     * import is stored; null stores nothing.
-     */
-    protected function getProfileRepository(): ?EntityRepository
-    {
-        return null;
+        try {
+            return $this->profileRepository?->find($profileId)?->getAccount()?->getUser()?->getId();
+        } catch (\Throwable) {
+            // No owner: the operation is tracked all the same, and its pages read it when they poll
+            return null;
+        }
     }
 
     /**
      * Stores on the profile that its pulls have just been imported. Called by every operation that ends well, also when
      * it brought nothing new; an import that runs without an operation (console commands) calls it itself.
      *
-     * An UPDATE instead of a flush: the entity manager may hold the changes of an import that failed. Never throws, like
-     * getProfileOwnerId().
+     * An UPDATE instead of a flush: the entity manager may hold the changes of an import that failed. Never throws:
+     * tracking an operation never breaks the work it tracks.
      */
     public function recordImport(int $profileId, bool $automatic = false): void
     {
         try {
-            $this->getProfileRepository()?->createQueryBuilder('p')
+            $this->profileRepository?->createQueryBuilder('p')
                 ->update()
                 ->set('p.lastPullsImportAt', ':importedAt')
                 ->set('p.lastPullsImportAutomatic', ':automatic')
                 ->where('p.id = :id')
-                ->setParameter('importedAt', new \DateTimeImmutable(), Types::DATETIME_IMMUTABLE)
+                ->setParameter('importedAt', $this->now(), Types::DATETIME_IMMUTABLE)
                 ->setParameter('automatic', $automatic, Types::BOOLEAN)
                 ->setParameter('id', $profileId)
                 ->getQuery()
@@ -114,7 +128,7 @@ abstract class AbstractPullOperationTracker
         int $estimatedTotal,
         ?array $banners = null,
     ): array {
-        $now = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+        $now = $this->now()->format(\DateTimeInterface::ATOM);
         $operation = [
             'id' => Uuid::v4()->toRfc4122(),
             'profile_id' => $profileId,
@@ -174,7 +188,7 @@ abstract class AbstractPullOperationTracker
         if ($progress->banners !== null) {
             $operation['banners'] = $progress->banners;
         }
-        $operation['updated_at'] = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+        $operation['updated_at'] = $this->now()->format(\DateTimeInterface::ATOM);
 
         $this->saveAndPublish($operation);
 
@@ -191,7 +205,7 @@ abstract class AbstractPullOperationTracker
             return null;
         }
 
-        $now = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+        $now = $this->now()->format(\DateTimeInterface::ATOM);
         $operation['status'] = 'completed';
         $operation['phase'] = 'completed';
         $operation['percent'] = 100;
@@ -221,7 +235,7 @@ abstract class AbstractPullOperationTracker
      */
     public function startSRankHistoryImport(int $profileId, ?int $userId, array $bannerNamesByKey): array
     {
-        $now = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+        $now = $this->now()->format(\DateTimeInterface::ATOM);
         $banners = [];
         foreach ($bannerNamesByKey as $bannerKey => $bannerName) {
             $banners[(string) $bannerKey] = [
@@ -275,7 +289,7 @@ abstract class AbstractPullOperationTracker
         PullOperationKind $kind,
         array $bannerNamesByType,
     ): array {
-        $now = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+        $now = $this->now()->format(\DateTimeInterface::ATOM);
         $banners = [];
         foreach ($bannerNamesByType as $bannerKey => $bannerName) {
             $key = (string) $bannerKey;
@@ -397,6 +411,28 @@ abstract class AbstractPullOperationTracker
     }
 
     /**
+     * Text of a failure for the user: the message of an error written for them, a generic text for any other, because a
+     * database or PHP error may quote queries and paths. The caller logs the error.
+     */
+    public static function describeFailure(\Throwable $e): string
+    {
+        return static::isForTheUser($e) ? $e->getMessage() : self::UNEXPECTED_MESSAGE;
+    }
+
+    /**
+     * Whether the message of the error was written for the user. A provider adds the exceptions of its API.
+     *
+     * The importers refuse a file with an \InvalidArgumentException, by contract. Doctrine also throws subclasses of it,
+     * whose text describes entities.
+     */
+    protected static function isForTheUser(\Throwable $e): bool
+    {
+        return $e instanceof PullImportFailedException
+            || $e instanceof UserFacingHttpExceptionInterface
+            || ($e instanceof \InvalidArgumentException && !$e instanceof ORMException && !str_starts_with($e::class, 'Doctrine\\'));
+    }
+
+    /**
      * @return array<string, mixed>|null
      */
     public function failOperation(string $operationId, string $error): ?array
@@ -406,7 +442,7 @@ abstract class AbstractPullOperationTracker
             return null;
         }
 
-        $now = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+        $now = $this->now()->format(\DateTimeInterface::ATOM);
         $operation['status'] = 'failed';
         $operation['phase'] = 'failed';
         $operation['error'] = $error;
@@ -443,7 +479,20 @@ abstract class AbstractPullOperationTracker
     }
 
     /**
+     * Whether the operation has ended. One that is no longer in the cache is not closed: its import can still run.
+     */
+    public function isClosed(string $operationId): bool
+    {
+        $operation = $this->getOperation($operationId);
+
+        return $operation !== null && !self::isUnfinished($operation);
+    }
+
+    /**
      * Returns the latest operation for the given profile if it is currently queued or running.
+     *
+     * A dead import (lost message, crashed worker) is closed as failed here, and null is returned: it would block every
+     * new import of the profile until its cache entry expires, an hour later.
      *
      * @return array<string, mixed>|null
      */
@@ -464,7 +513,13 @@ abstract class AbstractPullOperationTracker
             return null;
         }
 
-        if (!in_array($operation['status'] ?? '', ['queued', 'running'], true)) {
+        if (!self::isUnfinished($operation)) {
+            return null;
+        }
+
+        if ($this->isStale($operation)) {
+            $this->failOperation($operationId, self::STALE_MESSAGE);
+
             return null;
         }
 
@@ -484,6 +539,31 @@ abstract class AbstractPullOperationTracker
         $active = $this->getActiveOperationForProfile($profileId);
 
         return $active !== null && ($active['kind'] ?? null) === $kind->value;
+    }
+
+    private function now(): \DateTimeImmutable
+    {
+        return $this->clock?->now() ?? new \DateTimeImmutable();
+    }
+
+    /**
+     * @param array<string, mixed> $operation
+     */
+    private static function isUnfinished(array $operation): bool
+    {
+        return in_array($operation['status'] ?? null, ['queued', 'running'], true);
+    }
+
+    /**
+     * @param array<string, mixed> $operation
+     */
+    private function isStale(array $operation): bool
+    {
+        $updatedAt = is_string($operation['updated_at'] ?? null) ? strtotime($operation['updated_at']) : false;
+
+        return $updatedAt !== false
+            && in_array(PullOperationKind::tryFrom((string) ($operation['kind'] ?? '')), static::KINDS_CLOSED_WHEN_STALE, true)
+            && $this->now()->getTimestamp() - $updatedAt > self::STALE_AFTER_SECONDS;
     }
 
     /**
@@ -519,7 +599,7 @@ abstract class AbstractPullOperationTracker
             }
         }
 
-        $now = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+        $now = $this->now()->format(\DateTimeInterface::ATOM);
         $operation['total'] = $totalBanners;
         $operation['processed'] = $finishedBanners;
         $operation['imported'] = $totalImported;

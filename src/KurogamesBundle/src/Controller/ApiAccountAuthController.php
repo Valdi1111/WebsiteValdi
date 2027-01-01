@@ -8,7 +8,7 @@ use App\GamesBundle\Security\GameAccountOwnerVoter;
 use App\GamesBundle\Service\GeetestService;
 use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\KurogamesBundle\Model\Auth\KurogamesLoginStepResult;
-use App\KurogamesBundle\Model\Auth\StartLoginRequest;
+use App\GamesBundle\Model\Auth\StartLoginRequest;
 use App\KurogamesBundle\Service\KurogamesAuthService;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;

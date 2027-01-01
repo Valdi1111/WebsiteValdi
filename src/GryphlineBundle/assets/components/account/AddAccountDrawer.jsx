@@ -3,11 +3,10 @@ import {
     CheckCircleOutlined,
     CloseCircleOutlined,
     KeyOutlined,
-    LockOutlined,
     LoginOutlined,
-    MailOutlined,
 } from "@ant-design/icons";
 import CaptchaStep from "@GamesBundle/components/account/CaptchaStep";
+import CredentialsStep from "@GamesBundle/components/account/CredentialsStep";
 import useLoginWizard from "@GamesBundle/components/account/useLoginWizard";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { Alert, Button, Descriptions, Form, Input, Space, Tabs, Tag } from "antd";
@@ -23,13 +22,11 @@ export default function AddAccountDrawer({
 }) {
     const api = useBackendApi();
     const [tokenForm] = Form.useForm();
-    const [loginForm] = Form.useForm();
 
     const [activeTab, setActiveTab] = useState("login");
 
     const rawInput = Form.useWatch("account_token", tokenForm);
 
-    // Wizard steps: credentials | captcha
     const wizard = useLoginWizard({
         api,
         reloginAccount,
@@ -37,9 +34,8 @@ export default function AddAccountDrawer({
             tokenForm.resetFields();
             onLoginSuccess?.(account);
         },
-        onReset: () => loginForm.resetFields(),
     });
-    const { step: wizardStep, loginSessionId, loading: wizardLoading, reset: resetWizard } = wizard;
+    const { step: wizardStep, loginSessionId, reset: resetWizard } = wizard;
 
     useEffect(() => {
         if (open) {
@@ -70,13 +66,6 @@ export default function AddAccountDrawer({
         onCancel();
     };
 
-    const handleLoginStart = (values) => {
-        wizard.start({
-            email: values.email?.trim(),
-            password: values.password,
-        });
-    };
-
     const handleTokenFinish = (values) => {
         const tokenToSubmit = parsedToken.isValid ? parsedToken.token : values.account_token?.trim();
         const payload = reloginAccount
@@ -85,70 +74,23 @@ export default function AddAccountDrawer({
         onSubmit(payload, () => tokenForm.resetFields());
     };
 
-    const renderLoginWizard = () => {
-        if (wizardStep === "captcha" && loginSessionId) {
-            return (
-                <CaptchaStep
-                    frameUrl={api.accounts().getGeetestFrameUrl(loginSessionId)}
-                    onSuccess={wizard.submitCaptcha}
-                    submitting={wizardLoading}
-                    onBack={resetWizard}
-                    onCancel={handleClose}
-                />
-            );
-        }
-
-        return (
-            <Form form={loginForm} layout="vertical" onFinish={handleLoginStart}>
-                <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-                    <Alert
-                        type="info"
-                        showIcon
-                        title="Direct Gryphline / SKPort Login"
-                        description="Your credentials are sent directly to Gryphline's authentication server (as.gryphline.com) to obtain your account_token and initialize your SKPort session. Your password is never stored. If you log in via Google/Apple without a password, set a password in the Gryphline User Center or use the 'Paste Token' tab."
-                    />
-
-                    <Form.Item
-                        label="Email Address"
-                        name="email"
-                        rules={[
-                            { required: true, message: "Please enter your Gryphline email address" },
-                            { type: "email", message: "Please enter a valid email address" },
-                        ]}
-                    >
-                        <Input
-                            prefix={<MailOutlined />}
-                            placeholder="user@example.com"
-                            autoComplete="email"
-                        />
-                    </Form.Item>
-
-                    <Form.Item
-                        label="Password"
-                        name="password"
-                        rules={[{ required: true, message: "Please enter your password" }]}
-                    >
-                        <Input.Password
-                            prefix={<LockOutlined />}
-                            placeholder="Enter your Gryphline password"
-                            autoComplete="current-password"
-                        />
-                    </Form.Item>
-
-                    <Form.Item style={{ marginBottom: 0, textAlign: "right" }}>
-                        <Space>
-                            <Button onClick={handleClose} disabled={wizardLoading}>
-                                Cancel
-                            </Button>
-                            <Button type="primary" htmlType="submit" icon={<LoginOutlined />} loading={wizardLoading}>
-                                {reloginAccount ? "Re-login" : "Sign In"}
-                            </Button>
-                        </Space>
-                    </Form.Item>
-                </Space>
-            </Form>
-        );
-    };
+    const renderLoginTab = () => wizardStep === "captcha" && loginSessionId ? (
+        <CaptchaStep
+            frameUrl={api.accounts().getGeetestFrameUrl(loginSessionId)}
+            onSuccess={wizard.submitCaptcha}
+            submitting={wizard.loading}
+            onBack={wizard.back}
+            onCancel={handleClose}
+        />
+    ) : (
+        <CredentialsStep
+            wizard={wizard}
+            provider="Gryphline"
+            description="Your credentials are sent only to the login server of Gryphline (as.gryphline.com), and your password is never stored. Accounts created with Google or Apple need a password set in the Gryphline User Center first, or the 'Paste Token' tab."
+            reloginAccount={reloginAccount}
+            onCancel={handleClose}
+        />
+    );
 
     const renderPasteTokenTab = () => (
         <Form form={tokenForm} layout="vertical" onFinish={handleTokenFinish}>
@@ -192,7 +134,7 @@ export default function AddAccountDrawer({
                                 type="success"
                                 showIcon
                                 title="Token Ready"
-                                description="A valid token was detected. After saving, click 'Sync Profiles' to load your game roles."
+                                description="The token is saved, then the game profiles are loaded."
                             />
                         ) : (
                             <Alert
@@ -237,10 +179,10 @@ export default function AddAccountDrawer({
                         label: (
                             <Space size={6}>
                                 <LoginOutlined />
-                                <span>Login with Gryphline</span>
+                                <span>Login</span>
                             </Space>
                         ),
-                        children: renderLoginWizard(),
+                        children: renderLoginTab(),
                     },
                     {
                         key: "token",

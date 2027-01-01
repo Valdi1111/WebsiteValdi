@@ -6,7 +6,7 @@ use App\KurogamesBundle\Entity\KurogamesGameProfile;
 use App\KurogamesBundle\Entity\KurogamesPull;
 use App\KurogamesBundle\Model\Pull\ConveneRecord;
 use App\KurogamesBundle\Model\Pull\PullBackupImporterInterface;
-use App\KurogamesBundle\Model\Pull\PullFileInspection;
+use App\GamesBundle\Model\Pull\PullFileInspection;
 use App\KurogamesBundle\Service\Pull\WwConveneBanners;
 use App\KurogamesBundle\Service\WutheringWavesService;
 

@@ -10,6 +10,7 @@ use App\ElementagamesBundle\Model\Pull\ImportedPullRecord;
 use App\ElementagamesBundle\Model\Pull\PullBackupImporterInterface;
 use App\ElementagamesBundle\Repository\ElementagamesPullRepository;
 use App\ElementagamesBundle\Service\SilverPalaceService;
+use App\GamesBundle\Exception\PullImportFailedException;
 use App\GamesBundle\Exception\PullProfileLockedException;
 use App\GamesBundle\Model\Pull\PullImportProgress;
 use App\GamesBundle\Model\Pull\PullImportSummary;
@@ -18,6 +19,8 @@ use Doctrine\DBAL\Exception as DbalException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\ORMException;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\SharedLockInterface;
 
@@ -50,6 +53,8 @@ class PullBackupImportService
         private readonly PullBackupImporterManager $importerManager,
         private readonly LockFactory $lockFactory,
         private readonly ClockInterface $clock,
+        #[Target('elementagames')]
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -81,7 +86,7 @@ class PullBackupImportService
      * @param (callable(PullImportProgress): void)|null $onProgress
      *
      * @throws PullProfileLockedException when another import is running for the profile
-     * @throws \RuntimeException          when every banner failed
+     * @throws PullImportFailedException  when every banner failed
      */
     public function import(ElementagamesGameProfile $profile, string $importerKey, array $filePaths, ?callable $onProgress = null): PullImportSummary
     {
@@ -163,7 +168,8 @@ class PullBackupImportService
                     $banners[$poolId]['status'] = 'completed';
                 } catch (DbalException|ORMException $e) {
                     // The EntityManager is closed after a failed flush: nothing else can be written
-                    $databaseFailure = 'Database error during import: ' . $e->getMessage();
+                    $databaseFailure = 'Database error during import.';
+                    $this->logger->error('Pull import: database error.', ['profile_id' => $profileId, 'exception' => $e]);
                     $this->failBanners($banners, $state, [$poolId], $databaseFailure);
                 }
                 $report('importing');
@@ -174,7 +180,7 @@ class PullBackupImportService
         if ($completed === []) {
             $report('failed');
 
-            throw new \RuntimeException(implode(' | ', array_unique(array_filter(array_column($banners, 'error')))) ?: 'The file could not be imported.');
+            throw new PullImportFailedException(implode(' | ', array_unique(array_filter(array_column($banners, 'error')))) ?: 'The file could not be imported.');
         }
 
         return new PullImportSummary(

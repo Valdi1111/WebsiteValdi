@@ -9,7 +9,7 @@ use App\ElementagamesBundle\Controller\ApiGameProfilesController;
 use App\ElementagamesBundle\Entity\ElementagamesAccount;
 use App\ElementagamesBundle\Entity\ElementagamesGameProfile;
 use App\ElementagamesBundle\Exception\ElementagamesAuthException;
-use App\ElementagamesBundle\Model\Auth\StartLoginRequest;
+use App\GamesBundle\Model\Auth\StartLoginRequest;
 use App\ElementagamesBundle\Repository\ElementagamesAccountRepository;
 use App\ElementagamesBundle\Service\ElementagamesAuthService;
 use App\ElementagamesBundle\Service\ElementagamesProfileSyncService;
@@ -75,7 +75,7 @@ class ElementagamesControllersTest extends TestCase
         $controller = new ApiAccountAuthController($authService);
         $this->attachContainer($controller);
 
-        $response = $controller->reloginStart($user, $account, (new StartLoginRequest())->setEmail(' user@example.com ')->setPassword('p4ssword'));
+        $response = $controller->reloginStart($user, $account, new StartLoginRequest(' user@example.com ', 'p4ssword'));
 
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
         self::assertSame(['gameProfiles'], $this->serialized[0][1][AbstractNormalizer::IGNORED_ATTRIBUTES], 'The step result does not embed the profiles');

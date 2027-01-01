@@ -265,7 +265,7 @@ class HoyoverseProfileProviderTest extends TestCase
 
         $health = $provider->getAccountHealth(self::account(11, $user, cookieRefreshFailed: true));
         $this->assertFalse($health->ok);
-        $this->assertSame('The HoYoLAB session could not be refreshed: log in again on the site.', $health->problem);
+        $this->assertSame('The HoYoLAB session has expired: log in again on the site.', $health->problem);
 
         $this->assertTrue($provider->getAccountHealth($this->createStub(GameAccountInterface::class))->ok);
     }

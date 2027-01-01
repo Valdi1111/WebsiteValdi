@@ -68,14 +68,14 @@ class ApiGameProfilesController extends AbstractController
     }
 
     #[Route('/gameProfiles', name: 'get', methods: ['GET'])]
-    public function apiGameProfilesGet(#[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account): Response
+    public function apiGameProfilesGet(#[MapEntity(message: "Account not found.")] GryphlineAccount $account): Response
     {
         return $this->json($account->getGameProfiles()->toArray());
     }
 
     #[Route('/gameProfiles/{gameProfile}', name: 'id_get', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilesIdGet(
-        #[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account,
+        #[MapEntity(message: "Account not found.")] GryphlineAccount $account,
         #[MapEntity(message: "Game profile not found.")] GryphlineGameProfile $gameProfile
     ): Response {
         $this->assertProfileOfAccount($account, $gameProfile);
@@ -86,7 +86,7 @@ class ApiGameProfilesController extends AbstractController
     #[Route('/gameProfiles/{gameProfile}/settings', name: 'update_settings', requirements: ['gameProfile' => '\d+'], methods: ['PATCH'])]
     public function apiGameProfilesUpdateSettings(
         Request $req,
-        #[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account,
+        #[MapEntity(message: "Account not found.")] GryphlineAccount $account,
         #[MapEntity(message: "Game profile not found.")] GryphlineGameProfile $gameProfile,
         DenormalizerInterface $denormalizer
     ): Response {
@@ -104,7 +104,7 @@ class ApiGameProfilesController extends AbstractController
     #[Route('/gameProfiles/{gameProfile}/pulls/sync', name: 'pulls_sync', requirements: ['gameProfile' => '\d+'], methods: ['POST'])]
     public function apiGameProfilePullsSync(
         #[CurrentUser] User $user,
-        #[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account,
+        #[MapEntity(message: "Account not found.")] GryphlineAccount $account,
         #[MapEntity(message: "Game profile not found.")] GryphlineGameProfile $gameProfile,
         MessageBusInterface $bus,
         PullOperationTracker $operationTracker,
@@ -149,7 +149,7 @@ class ApiGameProfilesController extends AbstractController
     public function apiGameProfilePullsImportBackup(
         Request $req,
         #[CurrentUser] User $user,
-        #[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account,
+        #[MapEntity(message: "Account not found.")] GryphlineAccount $account,
         #[MapEntity(message: "Game profile not found.")] GryphlineGameProfile $gameProfile,
         PullBackupImporterManager $importerManager,
         PullOperationTracker $operationTracker,
@@ -200,7 +200,7 @@ class ApiGameProfilesController extends AbstractController
         }
 
         if ($operationTracker->hasActiveBackupImport((int) $gameProfile->getId())) {
-            throw new ConflictHttpException("A backup import is already in progress for this profile.");
+            throw new ConflictHttpException("A pull import is already in progress for this profile.");
         }
 
         $tempDir = $this->projectDir . '/var/tmp/gryphline_pull_imports';
@@ -237,14 +237,14 @@ class ApiGameProfilesController extends AbstractController
 
         return $this->json([
             'success' => true,
-            'message' => 'Backup pulls import queued in background.',
+            'message' => 'Pull import queued in background.',
             'operation' => $operation,
         ], Response::HTTP_ACCEPTED);
     }
 
     #[Route('/gameProfiles/{gameProfile}/pulls/operations/{operationId}', name: 'pulls_operation_status', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilePullsOperationStatus(
-        #[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account,
+        #[MapEntity(message: "Account not found.")] GryphlineAccount $account,
         #[MapEntity(message: "Game profile not found.")] GryphlineGameProfile $gameProfile,
         string $operationId,
         PullOperationTracker $operationTracker,
@@ -264,7 +264,7 @@ class ApiGameProfilesController extends AbstractController
     #[Route('/gameProfiles/{gameProfile}/pulls/overview', name: 'pulls_overview', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilePullsOverview(
         Request $req,
-        #[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account,
+        #[MapEntity(message: "Account not found.")] GryphlineAccount $account,
         #[MapEntity(message: "Game profile not found.")] GryphlineGameProfile $gameProfile,
         GryphlinePullRepository $pullRepo,
         GryphlinePullStatsCalculator $statsCalculator,
@@ -332,7 +332,7 @@ class ApiGameProfilesController extends AbstractController
     #[Route('/gameProfiles/{gameProfile}/pulls', name: 'pulls_list', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilePullsList(
         Request $req,
-        #[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account,
+        #[MapEntity(message: "Account not found.")] GryphlineAccount $account,
         #[MapEntity(message: "Game profile not found.")] GryphlineGameProfile $gameProfile,
         GryphlinePullRepository $pullRepo,
         GryphlinePullStatsCalculator $statsCalculator,
@@ -406,7 +406,7 @@ class ApiGameProfilesController extends AbstractController
     #[Route('/gameProfiles/{gameProfile}/pulls/card', name: 'pulls_card', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilePullsCard(
         #[CurrentUser] User $user,
-        #[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account,
+        #[MapEntity(message: "Account not found.")] GryphlineAccount $account,
         #[MapEntity(message: "Game profile not found.")] GryphlineGameProfile $gameProfile,
         GryphlinePullCardBuilder $cardBuilder,
         PullCardRenderer $cardRenderer,
@@ -429,7 +429,7 @@ class ApiGameProfilesController extends AbstractController
     #[Route('/gameProfiles/{gameProfile}/pulls/manual/suggestions', name: 'pulls_manual_suggestions', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
     public function apiGameProfilePullsManualSuggestions(
         Request $req,
-        #[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account,
+        #[MapEntity(message: "Account not found.")] GryphlineAccount $account,
         #[MapEntity(message: "Game profile not found.")] GryphlineGameProfile $gameProfile,
         ManualPullService $manualPullService,
         PullItemIconUrlBuilder $iconUrlBuilder,
@@ -449,7 +449,7 @@ class ApiGameProfilesController extends AbstractController
 
     #[Route('/gameProfiles/{gameProfile}/pulls/manual', name: 'pulls_manual_create', requirements: ['gameProfile' => '\d+'], methods: ['POST'])]
     public function apiGameProfilePullsManualCreate(
-        #[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account,
+        #[MapEntity(message: "Account not found.")] GryphlineAccount $account,
         #[MapEntity(message: "Game profile not found.")] GryphlineGameProfile $gameProfile,
         #[MapRequestPayload] CreateManualPullRequest $request,
         ManualPullService $manualPullService,
@@ -464,7 +464,7 @@ class ApiGameProfilesController extends AbstractController
 
     #[Route('/gameProfiles/{gameProfile}/pulls/{pull}/declared-pity', name: 'pulls_declared_pity', requirements: ['gameProfile' => '\d+', 'pull' => '\d+'], methods: ['PATCH'])]
     public function apiGameProfilePullsDeclaredPity(
-        #[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account,
+        #[MapEntity(message: "Account not found.")] GryphlineAccount $account,
         #[MapEntity(message: "Game profile not found.")] GryphlineGameProfile $gameProfile,
         #[MapEntity(message: "Pull not found.")] GryphlinePull $pull,
         #[MapRequestPayload] DeclarePityRequest $request,
@@ -481,7 +481,7 @@ class ApiGameProfilesController extends AbstractController
 
     #[Route('/gameProfiles/{gameProfile}/pulls/{pull}', name: 'pulls_manual_delete', requirements: ['gameProfile' => '\d+', 'pull' => '\d+'], methods: ['DELETE'])]
     public function apiGameProfilePullsManualDelete(
-        #[MapEntity(message: "Gryphline Account not found.")] GryphlineAccount $account,
+        #[MapEntity(message: "Account not found.")] GryphlineAccount $account,
         #[MapEntity(message: "Game profile not found.")] GryphlineGameProfile $gameProfile,
         #[MapEntity(message: "Pull not found.")] GryphlinePull $pull,
         ManualPullService $manualPullService,

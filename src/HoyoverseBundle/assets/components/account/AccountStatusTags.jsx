@@ -34,7 +34,7 @@ export default function AccountStatusTags({ account }) {
                 Code Redemption Ready
             </Tag>
         ) : (
-            <Tooltip title="Cookie is missing redemption tokens (cookie_token_v2, account_mid_v2, account_id_v2). New promo codes are notified for manual redemption instead of being redeemed automatically.">
+            <Tooltip title="Cookie is missing redemption tokens (cookie_token_v2, account_mid_v2, account_id_v2). New codes are notified for manual redemption instead of being redeemed automatically.">
                 <Tag color="warning" icon={<WarningOutlined />} style={{ margin: 0 }}>
                     Code Redemption Unavailable
                 </Tag>

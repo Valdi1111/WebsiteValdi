@@ -212,7 +212,7 @@ Shared feature (design and rules in [GamesBundle § 4.1](../GamesBundle/README.m
 
 - **Timestamp timezone**: a pull made in November showed the real local time (Italy, CET = UTC+1 = EU server time). A pull made after the DST switch (late March) will tell whether exports carry server time or the player's local time. Times are stored as exported either way.
 - **Pasted tokens**: `token/info.do` was verified only with the `ndid` used for the login. With a token pasted from the browser the expiry may stay unknown; an expired token is still detected on the next sync (code `20001`).
-- **Token lifetime**: 30 days, no refresh: log in again when the account shows "Login Expired". The account card and the dashboard of the games site warn in the last 5 days. Imports do not need the token.
+- **Token lifetime**: 30 days, no refresh: log in again when the account shows "Session Expired". The account card and the dashboard of the games site warn in the last 5 days. Imports do not need the token.
 - **History window**: the game keeps about 6 months. Export at least every few months; the gap warning flags missing records.
 - **Very short old exports** (a few pages) can be ambiguous to repair and are rejected: export again with an updated nte-exporter.
 - **Undocumented SDK**: constants live in `PerfectworldSdkClient` (`sdkServerVersion` may change). Automated account access is against the game terms of service: the bundle limits itself to login, expiry check and on-demand role sync for the user's own account.

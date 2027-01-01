@@ -4,7 +4,7 @@ namespace App\Tests\KurogamesBundle\MessageHandler;
 
 use App\GamesBundle\Model\Pull\PullImportSummary;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
-use App\KurogamesBundle\Exception\PullImportFailedException;
+use App\GamesBundle\Exception\PullImportFailedException;
 use App\KurogamesBundle\Message\Profile\ImportPullsBackupMessage;
 use App\KurogamesBundle\MessageHandler\Profile\ImportPullsBackupHandler;
 use App\KurogamesBundle\Repository\KurogamesGameProfileRepository;
@@ -113,7 +113,7 @@ class ImportPullsBackupHandlerTest extends TestCase
      * The controller closed this import as dead and may have started another: a late message must neither reopen
      * the closed operation nor import beside the new one.
      */
-    public function testAMessageOfAClosedOrMissingOperationImportsNothing(): void
+    public function testAMessageOfAClosedOperationImportsNothing(): void
     {
         $operationId = $this->startOperation();
         $this->tracker->failOperation($operationId, PullOperationTracker::STALE_MESSAGE);
@@ -125,9 +125,16 @@ class ImportPullsBackupHandlerTest extends TestCase
         $this->assertSame(['failed', PullOperationTracker::STALE_MESSAGE], [$this->tracker->getOperation($operationId)['status'], $this->tracker->getOperation($operationId)['error']]);
         $this->assertSame($newer, $this->tracker->getActiveOperationForProfile(self::PROFILE_ID)['id'], 'The new import stays the one of the profile');
         $this->assertFileDoesNotExist($this->filePath, 'The upload of the closed import is removed');
+    }
 
-        file_put_contents($this->filePath, '{}');
+    /**
+     * The operation lasts an hour in the cache, and the message can wait for longer when no worker runs.
+     */
+    public function testAMessageWhoseOperationIsNoLongerStoredStillImports(): void
+    {
         $this->createHandler()($this->message('00000000-0000-4000-8000-000000000000'));
-        $this->assertSame(0, $this->imports);
+
+        $this->assertSame(1, $this->imports);
+        $this->assertFileDoesNotExist($this->filePath);
     }
 }

@@ -222,7 +222,7 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
             // The token may be the reason: the next attempt asks for another one
             $this->getU8Tokens()->delete((string) $profileId);
             if ($operationId !== null) {
-                $this->operationTracker->failSyncBanner($operationId, $category, $e->getMessage(), $bannerName);
+                $this->operationTracker->failSyncBanner($operationId, $category, PullOperationTracker::describeFailure($e), $bannerName);
             }
 
             throw $e;

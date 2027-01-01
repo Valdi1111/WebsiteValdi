@@ -64,7 +64,7 @@ Each Kuro account (`KurogamesAccount`) belongs to a platform user and is identif
 - **Stored**: `account_uid`, `email` (only to prefill the re-login form), `device_num`, the long-lived `auto_token`, the `access_token` with `token_expires_at`, `last_token_refreshed_at` and `token_refresh_failed`. The password is never stored.
 - **Encrypted at rest**: `auto_token` and `access_token`, when `DATABASE_ENCRYPTION_KEY` is set (see [Credentials encryption at rest](../GamesBundle/README.md#credentials-encryption-at-rest)).
 - **Never serialized**: tokens, `account_uid` and `device_num` are `#[Ignore]`d on the entity and removed again by `KurogamesAccountNormalizer`, which adds `has_token`.
-- **Session badge** (`AccountStatusTags`, shared `SessionStatusTag`): "Session Active" with the last renewal, or "Session Refresh Failed" when `token_refresh_failed` is set; only then is the Re-login button highlighted. The expiry of the access token is not shown: it is renewed on demand.
+- **Session badge** (shared `TokenSessionTags`): "Session Active" with the last renewal, or "Session Expired" when `token_refresh_failed` is set; only then is the Re-login button highlighted. The expiry of the access token is not shown: it is renewed on demand.
 - **Ownership** of the `{account}` routes is checked by the shared `GameAccountOwnerVoter` (see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)).
 
 ### 2.1 SDK protocol (`Service/Sdk/KurogamesSdkClient`)
@@ -125,7 +125,7 @@ Exception messages and logs never contain passwords, tokens, record ids or respo
   - On a captcha request the login waits in `kurogames.auth_session.cache` for 10 minutes (`AuthSessionStore`: email, device number, the password encrypted with AES-256-GCM) and the step result is `captcha_required` with a `login_session_id`. Kuro sends no challenge: the widget only needs the captcha id.
   - `GET /accounts/login/geetest-frame?login_session_id=` renders the shared GeeTest frame; `POST /accounts/login/captcha` sends the same login again with the solved captcha.
   - A captcha asked again keeps the same session; any other refusal closes it; an outage keeps it, so the user can try again.
-- **Frontend**: `AddAccountDrawer` (shared `useLoginWizard` + `CaptchaStep`), email and password only. There is no token paste flow.
+- **Frontend**: `AddAccountDrawer` (shared `useLoginWizard` with `CredentialsStep` and `CaptchaStep`), email and password only. There is no token paste flow.
 - **Not covered**: accounts linked only to Google, Apple, Steam or PSN, without a Kuro password.
 
 ### 2.4 Profile sync (`Service/KurogamesProfileSyncService`)
@@ -198,7 +198,7 @@ Task `token_refresh`, daily at 10:00: by day, because its notifications ring a p
 - `Status/KurogamesProfileProvider`: slug `ww` (aliases `wuwa`, `wuthering-waves`); sections `stamina`, `dailies`, `weeklies` (`/status`, `/stamina`, `/dailies`, `/weeklies` and the status drawer); account health from `token_refresh_failed`. Building a context makes no API call.
 - `Status/KurogamesProfileSettings`: `code_redeem`, `stamina`, `dailies`, `weeklies`, `pulls_reminder`, the keys of the same features on the other providers. The profile normalizer derives its conditional settings from it.
 - `php bin/console kurogames:task [<task>] [--profile-id=…] [--region=…] [--sync] [--list]`: `stamina`, `dailies_reminder`, `weeklies_reminder` and `code_redeem` also run for given profiles; `token_refresh` (per account), `catalog_update` and `pulls_reminder` only as a batch (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
-- Settings UI: `ProfileSettingsSections` (code notification, Waveplates alert and threshold `-1`–`240`, dailies and weeklies checks), inside the shared settings drawer.
+- Settings UI: `ProfileSettingsSections` (the shared sections: code notification, Waveplates reminder and threshold `-1`–`240`, dailies and weeklies reminders), inside the shared settings drawer.
 
 ---
 
@@ -278,7 +278,7 @@ The merge handles one banner type at a time, whatever the source, and is **inser
 
 The handler **never throws**, whatever fails: its whole body runs in a `try`/`catch (\Throwable)`, so no message of an import is retried by the transport nor parked in the failure transport. Logs carry the profile id, the banner name and the counts, never the URL nor an exception message from outside the bundle.
 
-**Dead operations** (`PullOperationTracker::getLiveOperationForProfile()`, Kuro Games only): an operation whose chain broke (lost message, crashed worker) would stay `running` until its cache entry expires an hour later. The import actions and the overview therefore treat a queued or running operation whose `updated_at` is more than 5 minutes old (`STALE_AFTER_SECONDS`; a live one writes every few seconds) as dead: it is failed with "The import stopped responding…", its URL is dropped, and a new import can start. A message of the closed operation consumed later does nothing (both handlers check that their operation is still open). With no worker running, a queued import is therefore closed by the next attempt after 5 minutes.
+**Dead operations**: an import without an update for more than 5 minutes is closed, so that a new one can start (`PullOperationTracker::getActiveOperationForProfile()`, rule of every provider: see [GamesBundle](../GamesBundle/README.md#4-design-notes)). Here it also counts for the import from the URL, and the URL is dropped with its operation. A message of the closed operation consumed later does nothing. With no worker running, a queued import is therefore closed by the next attempt after 5 minutes.
 
 ### 4.4 PowerShell script (`resources/scripts/extract_convene_url.ps1`)
 
@@ -312,7 +312,7 @@ The only way to keep the pulls older than six months. Importers implement `Model
 | *(no resource type)* | Guessed from the id (eight digits: weapon, up to four: resonator); the catalog overrides it when it knows the item |
 
 - `POST .../pulls/import-backup` (multipart `importer`, `file`): at most 25 MB, extension and structure checked before anything is queued (`400`, the file is decoded once for the checks and the initial progress), `409` when a live operation is running (a dead one is closed, § 4.3), `503` when the message cannot be queued. The file is saved under `var/tmp/kurogames_pull_imports/` with a server-generated name and deleted by the handler.
-- `ImportPullsBackupHandler` (on `kurogames_pulls`) runs `PullBackupImportService::import()`: one banner type after the other with the merge rules of § 4.2. A conflict fails **its banner only**; the import fails when every banner failed. A database error fails the remaining banners. Under lock contention the message is queued again every 3 s, up to 20 times. A message whose operation is gone or closed imports nothing. The user only reads the errors written for them (a file the importer refuses, `PullImportFailedException` with the banner errors); any other error is logged and shown as "Unexpected error during the import.".
+- `ImportPullsBackupHandler` (on `kurogames_pulls`) runs `PullBackupImportService::import()`: one banner type after the other with the merge rules of § 4.2. A conflict fails **its banner only**; the import fails when every banner failed. A database error fails the remaining banners. Under lock contention the message is queued again every 3 s, up to 20 times. A message whose operation is closed imports nothing, and the user only reads the errors written for them (rules of every provider, see [GamesBundle](../GamesBundle/README.md#4-design-notes)).
 - There is no dry run and no CLI command for backup imports.
 - Verified on a real export against the API: same records, same order, same positions.
 

@@ -184,7 +184,7 @@ class GryphlinePullServicesTest extends TestCase
 
         $this->assertCount(1, $metadata);
         $this->assertSame('endfield_test_export', $metadata[0]['key']);
-        $this->assertSame(['.json'], $metadata[0]['accepted_extensions']);
+        $this->assertSame('.json', $metadata[0]['accept']);
         $this->assertTrue($manager->supportsGameService($importer, $endfield));
     }
 

@@ -1,7 +1,7 @@
-import AccountStatusTags, { getReloginState } from "@KurogamesBundle/components/account/AccountStatusTags";
 import AddAccountDrawer from "@KurogamesBundle/components/account/AddAccountDrawer";
 import ConveneUrlImportDrawer from "@KurogamesBundle/components/game-profile/ConveneUrlImportDrawer";
 import ProfileSettingsSections from "@KurogamesBundle/components/game-profile/ProfileSettingsSections";
+import TokenSessionTags, { getTokenReloginState } from "@GamesBundle/components/account/TokenSessionTags";
 import { SoundOutlined, WindowsOutlined } from "@ant-design/icons";
 import React from "react";
 
@@ -14,8 +14,8 @@ export default {
     label: "Kuro Games",
     icon: <SoundOutlined/>,
     AddAccountDrawer,
-    AccountStatusTags,
-    getReloginState,
+    AccountStatusTags: TokenSessionTags,
+    getReloginState: getTokenReloginState,
     profileSettings: {
         // Fallback values for settings present on the profile but still null
         defaults: {

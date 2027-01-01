@@ -39,7 +39,7 @@ class CodeRedeemBatchHandler
     {
         $this->notifier->notifyGames(
             $this->locatorByGameBiz,
-            fn (string $gameBiz): array => $this->gameProfileRepository->findBy(['active' => true, $message->getFeatureFlagField() => true, 'gameBiz' => $gameBiz]),
+            fn (string $gameBiz): array => $this->gameProfileRepository->findEligibleProfiles($message->getFeatureFlagField(), gameBiz: $gameBiz),
             $this->cache,
             $this->logger,
         );

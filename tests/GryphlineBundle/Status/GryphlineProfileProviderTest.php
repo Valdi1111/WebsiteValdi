@@ -259,7 +259,7 @@ class GryphlineProfileProviderTest extends TestCase
         $health = $this->createProvider()->getAccountHealth($account);
 
         self::assertFalse($health->ok);
-        self::assertSame('The SKPort session could not be refreshed: log in again on the site.', $health->problem);
+        self::assertSame('The Gryphline session has expired: log in again on the site.', $health->problem);
     }
 
     public function testAccountHealthIgnoresAnExpiredSession(): void

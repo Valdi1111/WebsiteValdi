@@ -1,9 +1,9 @@
 <?php
 
-namespace App\KurogamesBundle\Model\Pull;
+namespace App\GamesBundle\Model\Pull;
 
 /**
- * Header-level summary of a backup file, used to validate an upload and to pre-fill the progress tracker.
+ * Header-level summary of a backup file, used to validate an upload and pre-fill the progress tracker.
  */
 final readonly class PullFileInspection
 {

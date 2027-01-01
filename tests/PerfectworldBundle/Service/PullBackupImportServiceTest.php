@@ -2,6 +2,7 @@
 
 namespace App\Tests\PerfectworldBundle\Service;
 
+use App\GamesBundle\Exception\PullImportFailedException;
 use App\GamesBundle\Exception\PullProfileLockedException;
 use App\GamesBundle\Model\Pull\Manual\FillerPlan;
 use App\GamesBundle\Model\Pull\PullImportProgress;
@@ -10,13 +11,14 @@ use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
 use App\PerfectworldBundle\Entity\PerfectworldPull;
 use App\PerfectworldBundle\Model\Pull\ImportedPullRecord;
 use App\PerfectworldBundle\Model\Pull\PullBackupImporterInterface;
-use App\PerfectworldBundle\Model\Pull\PullFileInspection;
+use App\GamesBundle\Model\Pull\PullFileInspection;
 use App\PerfectworldBundle\Repository\PerfectworldPullRepository;
 use App\PerfectworldBundle\Service\NevernessToEvernessService;
 use App\PerfectworldBundle\Service\Pull\ManualPullService;
 use App\PerfectworldBundle\Service\Pull\PullBackupImporterManager;
 use App\PerfectworldBundle\Service\Pull\PullBackupImportService;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\ORMException;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -142,6 +144,7 @@ class PullBackupImportServiceTest extends TestCase
             $this->lockFactory,
             $this->manualPullService,
             new ServiceLocator([NevernessToEvernessService::GAME_ID => static fn () => $game]),
+            new NullLogger(),
         );
     }
 
@@ -232,6 +235,19 @@ class PullBackupImportServiceTest extends TestCase
         $this->assertSame('failed', $summary->banners['bad.json']['status']);
         $this->assertSame('completed', $summary->banners[self::BANNER]['status']);
         $this->assertStringContainsString('could not be repaired', implode(' ', $summary->warnings));
+    }
+
+    /**
+     * The text of a database error quotes the query: it goes to the log.
+     */
+    public function testADatabaseErrorIsShownWithoutItsText(): void
+    {
+        $this->repository->method('findIdentityMap')->willReturn([]);
+        $this->entityManager->method('flush')->willThrowException(new class('SQLSTATE[23000]: INSERT INTO perfectworld_pull') extends \RuntimeException implements ORMException {});
+
+        $this->expectException(PullImportFailedException::class);
+        $this->expectExceptionMessageIs('Database error during import.');
+        $this->createService(['a.json' => [self::record('2027-03-28 02:30:00', 0)]])->import(self::profile(), 'fake', ['a.json']);
     }
 
     public function testGapsBetweenPointsGiftsAreReported(): void

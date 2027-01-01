@@ -9,7 +9,7 @@ use App\HoyoverseBundle\Controller\ApiAccountAuthController;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\GamesBundle\Model\Auth\LoginStepResult;
 use App\HoyoverseBundle\Model\Auth\StartLoginRequest;
-use App\HoyoverseBundle\Model\Auth\VerifyEmailRequest;
+use App\GamesBundle\Model\Auth\VerifyEmailRequest;
 use App\HoyoverseBundle\Service\HoyoverseAuthService;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container;

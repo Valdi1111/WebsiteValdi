@@ -3,8 +3,11 @@
 namespace App\HoyoverseBundle\Service\Pull;
 
 use App\GamesBundle\Service\AbstractPullOperationTracker;
+use App\HoyoverseBundle\Exception\ConfigurationException;
+use App\HoyoverseBundle\Exception\HoyolabException;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
 use Psr\Cache\CacheItemPoolInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -20,28 +23,19 @@ class PullOperationTracker extends AbstractPullOperationTracker
         ?string $gamesDomain = null,
         #[Target('hoyoverse')]
         ?LoggerInterface $logger = null,
-        private readonly ?HoyoverseGameProfileRepository $profileRepository = null,
+        ?HoyoverseGameProfileRepository $profileRepository = null,
+        ?ClockInterface $clock = null,
     ) {
-        parent::__construct($cachePool, $mercureHub, $gamesDomain, $logger);
-    }
-
-    protected function getProfileOwnerId(int $profileId): ?int
-    {
-        try {
-            return $this->profileRepository?->find($profileId)?->getAccount()?->getUser()?->getId();
-        } catch (\Throwable) {
-            // No owner: the operation is tracked all the same, and its pages read it when they poll
-            return null;
-        }
-    }
-
-    protected function getProfileRepository(): ?HoyoverseGameProfileRepository
-    {
-        return $this->profileRepository;
+        parent::__construct($cachePool, $mercureHub, $gamesDomain, $logger, $profileRepository, $clock);
     }
 
     protected function getProviderKey(): string
     {
         return 'hoyoverse';
+    }
+
+    protected static function isForTheUser(\Throwable $e): bool
+    {
+        return $e instanceof HoyolabException || $e instanceof ConfigurationException || parent::isForTheUser($e);
     }
 }

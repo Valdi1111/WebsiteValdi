@@ -91,7 +91,7 @@ class ApiGameProfilePullsController extends AbstractController
         }
         foreach ($files as $file) {
             if (!$file instanceof UploadedFile || !$file->isValid()) {
-                throw new BadRequestHttpException('Please upload a valid export file.');
+                throw new BadRequestHttpException('Please upload a valid backup file.');
             }
             if ($file->getSize() > PullBackupImporterManager::MAX_UPLOAD_BYTES) {
                 throw new BadRequestHttpException(sprintf('"%s" exceeds the maximum allowed size of %d MB.', $file->getClientOriginalName(), PullBackupImporterManager::MAX_UPLOAD_BYTES / 1048576));
@@ -103,7 +103,7 @@ class ApiGameProfilePullsController extends AbstractController
         }
 
         if ($operationTracker->hasActiveBackupImport((int) $gameProfile->getId())) {
-            throw new ConflictHttpException('A backup import is already in progress for this profile.');
+            throw new ConflictHttpException('A pull import is already in progress for this profile.');
         }
 
         $tempDir = $this->projectDir . '/var/tmp/elementagames_pull_imports';

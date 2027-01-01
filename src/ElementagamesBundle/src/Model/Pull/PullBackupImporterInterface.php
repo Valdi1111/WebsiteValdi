@@ -3,33 +3,13 @@
 namespace App\ElementagamesBundle\Model\Pull;
 
 use App\ElementagamesBundle\Entity\ElementagamesGameProfile;
-use App\ElementagamesBundle\Model\Game\GameInterface;
+use App\GamesBundle\Model\Pull\BackupImporterInterface;
 
 /**
  * Pull history importer for one third-party export format (tagged via _instanceof in services.yaml).
  */
-interface PullBackupImporterInterface
+interface PullBackupImporterInterface extends BackupImporterInterface
 {
-    public static function getKey(): string;
-
-    public function getLabel(): string;
-
-    public function getDescription(): string;
-
-    /**
-     * Accepted file extensions (e.g. ['.json']).
-     *
-     * @return list<string>
-     */
-    public function getAcceptedExtensions(): array;
-
-    /**
-     * Game services this importer applies to.
-     *
-     * @return list<class-string<GameInterface>>
-     */
-    public static function getSupportedGameServices(): array;
-
     /**
      * Maximum number of files accepted in one upload (1 = single file, sent as "file" by the shared import drawer).
      */

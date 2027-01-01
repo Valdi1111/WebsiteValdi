@@ -48,7 +48,7 @@ class WeekliesReminderProfileHandler extends AbstractProfileTaskMessageHandler
             $accountData->getGameProfile(),
             $weeklies,
             'Weeklies Reminder',
-            "Don't Forget Your Weekly Challenges!\n".self::DATA_NOTE
+            "Don't Forget to Do Your Weeklies!\n".self::DATA_NOTE
         );
 
         $this->sendNotificationToAccountData($accountData, $notification);

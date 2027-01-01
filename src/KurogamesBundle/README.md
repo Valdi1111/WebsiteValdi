@@ -4,8 +4,6 @@ The **`KurogamesBundle`** is the Kuro Games provider of the unified games fronte
 
 Kuro has no public API for global accounts: the bundle talks to the SDK of the PC launcher (email + password login, then tokens only) and to the convene record API of the game (history URL pasted by the user). Both are undocumented and may change with any game update.
 
-The analysis behind the bundle, with the facts verified against a live account, is in `plans/KUROGAMES_WUWA_PLAN.md` (Italian, a local file, not committed). Where that plan and this guide differ, this guide follows the code.
-
 ---
 
 ## 1. Feature Overview (`Wuthering Waves`)

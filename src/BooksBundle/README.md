@@ -813,7 +813,7 @@ The new book starts a reader of its own (`BookLayout` is keyed by the book): not
 
 ## 6. EPUB Editor
 
-Admins (`ROLE_ADMIN_BOOKS`) edit the files inside a registered book, like Sigil: the `.epub` is extracted into a **working copy** on the server, the editor reads and writes the files of that copy, and **Save** rebuilds the `.epub` from it. The design is in `plans/EPUB_EDITOR_PLAN.md` (a local file, not committed).
+Admins (`ROLE_ADMIN_BOOKS`) edit the files inside a registered book, like Sigil: the `.epub` is extracted into a **working copy** on the server, the editor reads and writes the files of that copy, and **Save** rebuilds the `.epub` from it.
 
 ### 6.1 Working copy and session
 

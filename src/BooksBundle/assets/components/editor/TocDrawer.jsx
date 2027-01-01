@@ -198,10 +198,11 @@ export default function TocDrawer({ open, onClose }) {
                 {isMobile ? null : "Generate from headings"}
             </Button>
             <Tooltip title="Read the table of contents again from the working copy"><Button icon={<ReloadOutlined/>} onClick={reload} disabled={loading || saving} aria-label="Reload"/></Tooltip>
-            <Button type="primary" icon={<SaveOutlined/>} onClick={save} loading={saving} disabled={!toc || !dirty} aria-label="Save">
-                {isMobile ? null : "Save"}
-            </Button>
         </Space>}
+        footer={<Flex justify="end" gap={8}>
+            <Button onClick={close} disabled={saving}>Cancel</Button>
+            <Button type="primary" icon={<SaveOutlined/>} onClick={save} loading={saving} disabled={!toc || !dirty}>Save</Button>
+        </Flex>}
         styles={{ body: { display: "flex", flexDirection: "column", gap: 12 } }}
     >
         {error && <Alert type="error" showIcon title="The table of contents cannot be read" description={error}/>}

@@ -1,6 +1,6 @@
 import SettingRow from "@GamesBundle/components/SettingRow";
 import createBackendApi from "@GamesBundle/components/BackendApi";
-import { App, Button, Drawer, Form, Select, Spin, Switch, Typography } from "antd";
+import { App, Button, Drawer, Flex, Form, Select, Spin, Switch, Typography } from "antd";
 import React from "react";
 
 // Core page, outside of the router of this app
@@ -63,12 +63,14 @@ export default function NotificationSettingsDrawer({ open, onClose }) {
             open={open}
             onClose={onClose}
             afterOpenChange={handleAfterOpenChange}
-            closable={{ placement: "end" }}
             destroyOnHidden
-            extra={
-                <Button type="primary" loading={saving} disabled={settings === null} onClick={() => form.submit()}>
-                    Save
-                </Button>
+            footer={
+                <Flex justify="end" gap={8}>
+                    <Button onClick={onClose} disabled={saving}>Cancel</Button>
+                    <Button type="primary" loading={saving} disabled={settings === null} onClick={() => form.submit()}>
+                        Save
+                    </Button>
+                </Flex>
             }
         >
             <Spin spinning={loading}>

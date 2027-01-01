@@ -190,7 +190,6 @@ export default function GameProfileStatusDrawer({ open, account, profileId, onCl
             open={open}
             afterOpenChange={handleAfterOpenChange}
             onClose={onClose}
-            closable={{ placement: 'end' }}
             destroyOnHidden
             extra={
                 <Space>

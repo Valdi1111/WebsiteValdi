@@ -5,8 +5,8 @@ import React from "react";
 const KeptOnClose = React.memo(({ children }) => children, (_, next) => !next.open);
 
 /**
- * Drawer of the long forms of the games pages (accounts, imports, missing pulls, share), closed from the right like the
- * settings and the status of a profile. The other props are the ones of the antd Drawer.
+ * Drawer of the long forms of the games pages (accounts, imports, missing pulls, share). The other props are the ones of
+ * the antd Drawer.
  *
  * @param {React.ReactNode} [footer] the buttons, always visible at the bottom
  */
@@ -15,7 +15,6 @@ export default function FormDrawer({ open, footer, ...props }) {
         <Drawer
             open={open}
             size={640}
-            closable={{ placement: "end" }}
             destroyOnHidden
             footer={footer && <Flex justify="end" wrap gap={8}>{footer}</Flex>}
             drawerRender={(panel) => <KeptOnClose open={open}>{panel}</KeptOnClose>}

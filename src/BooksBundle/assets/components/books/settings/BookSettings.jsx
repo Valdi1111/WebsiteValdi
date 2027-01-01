@@ -32,7 +32,6 @@ export default function BookSettings() {
                 title="Settings"
                 placement="right"
                 size={isMobile ? "100%" : undefined}
-                closable={{ placement: 'end' }}
                 onClose={() => setSettingsDrawerOpen(false)}
                 open={settingsDrawerOpen}
                 key="book-settings-drawer"

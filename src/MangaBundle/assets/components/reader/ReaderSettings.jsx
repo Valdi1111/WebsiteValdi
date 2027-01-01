@@ -158,7 +158,6 @@ export default function ReaderSettings({ children }) {
             title="Settings"
             placement="right"
             size={isMobile ? "100%" : undefined}
-            closable={{ placement: 'end' }}
             open={open}
             onClose={() => setOpen(false)}
         >

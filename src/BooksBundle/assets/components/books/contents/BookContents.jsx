@@ -53,7 +53,6 @@ export default function BookContents() {
                 title="Contents"
                 placement="left"
                 size={isMobile ? "100%" : undefined}
-                closable={{ placement: 'end' }}
                 onClose={() => setContentsDrawerOpen(false)}
                 open={contentsDrawerOpen}
                 key="book-contents-drawer"

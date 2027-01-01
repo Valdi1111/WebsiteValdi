@@ -28,14 +28,20 @@ class RedeemedCodesMigrationTest extends TestCase
     /** @var list<string> */
     private array $warnings = [];
 
+    private string $timezone;
+
     protected function setUp(): void
     {
+        // The one of the server: the dates are saved in it, and the lines of the logs have their offset
+        $this->timezone = date_default_timezone_get();
+        date_default_timezone_set('Europe/Rome');
         $this->folder = sys_get_temp_dir() . '/' . uniqid('codes-migration-', true);
         new Filesystem()->mkdir([$this->folder . '/pools', $this->folder . '/log']);
     }
 
     protected function tearDown(): void
     {
+        date_default_timezone_set($this->timezone);
         new Filesystem()->chmod($this->folder, 0700, recursive: true);
         new Filesystem()->remove($this->folder);
     }

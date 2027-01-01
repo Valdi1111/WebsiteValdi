@@ -18,6 +18,8 @@ use App\HoyoverseBundle\Service\ZenlessZoneZeroService;
  */
 class NanokaIconResolver implements PullItemPreviewResolverInterface
 {
+    private const int GENSHIN_S_RARITY = 5;
+
     public function __construct(
         private readonly NanokaCatalogService $catalogService,
     ) {
@@ -54,6 +56,35 @@ class NanokaIconResolver implements PullItemPreviewResolverInterface
             is_a($serviceClass, GenshinImpactService::class, true) => $this->resolveGenshinPreview($query),
             default => null,
         };
+    }
+
+    /**
+     * The pulls of Genshin Impact have the name of the item and no id. The S ones that are added by hand have the id of the
+     * catalog, so their images are needed by id too.
+     */
+    public function getCatalogItems(string $gameService): iterable
+    {
+        if (is_a($gameService, GenshinImpactService::class, true)) {
+            $catalog = $this->catalogService->getGiCatalog();
+            foreach ([...array_values($catalog['id_char'] ?? []), ...array_values($catalog['id_weapon'] ?? [])] as $item) {
+                yield new PullItemIconQuery(name: $item['name'], itemType: $item['item_type']);
+                if ($item['rarity'] >= self::GENSHIN_S_RARITY) {
+                    yield new PullItemIconQuery(itemId: $item['id'], itemType: $item['item_type']);
+                }
+            }
+
+            return;
+        }
+
+        if (is_a($gameService, HonkaiStarRailService::class, true)) {
+            $items = $this->catalogService->getHsrCatalog()['items_by_id'] ?? [];
+        } else {
+            $catalog = $this->catalogService->getZzzCatalog();
+            $items = [...array_values($catalog['id_char'] ?? []), ...array_values($catalog['id_weapon'] ?? []), ...array_values($catalog['id_bangboo'] ?? [])];
+        }
+        foreach ($items as $item) {
+            yield new PullItemIconQuery(itemId: $item['id'], name: $item['name'], itemType: $item['item_type']);
+        }
     }
 
     private function resolveZzz(PullItemIconQuery $query): ?string

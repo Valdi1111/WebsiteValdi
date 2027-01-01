@@ -2,12 +2,8 @@
 
 namespace App\GamesBundle\Command;
 
-use App\GamesBundle\Model\Game\GameProfileInterface;
-use App\GamesBundle\Service\Profile\GameProfileRegistry;
-use App\GamesBundle\Service\Pull\Card\PullCardBuilderRegistry;
+use App\GamesBundle\Service\PullImageWarmup;
 use App\GamesBundle\Service\PullItemIconResolverManager;
-use App\GamesBundle\Service\PullItemIconUrlBuilder;
-use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Service\FilterService;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -15,22 +11,16 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Generates the images of the pulled items before a page asks for them, one at a time. The rows are those of the CSV
- * export, so the paths are the ones of the pulls page.
+ * Generates the images of the items of the games by hand, until the end: PullImageWarmup does it on the worker after each
+ * update of a catalog.
  */
-#[AsCommand(name: 'app:pulls:warmup-icons', description: 'Generate the cached icons and artworks of the items of the stored pulls')]
+#[AsCommand(name: 'app:pulls:warmup-icons', description: 'Generate the cached icons and artworks of the items of the games')]
 class PullIconsWarmupCommand extends Command
 {
-    /** The filters of the item images: the thumbnails of the lists, then the artworks opened with a click */
-    public const array FILTERS = [PullItemIconUrlBuilder::FILTER_NAME, PullItemIconUrlBuilder::PREVIEW_FILTER_NAME];
-
     public function __construct(
-        private readonly GameProfileRegistry $profiles,
-        private readonly PullCardBuilderRegistry $pullBuilders,
+        private readonly PullImageWarmup $warmup,
         private readonly PullItemIconResolverManager $resolverManager,
-        private readonly PullItemIconUrlBuilder $iconUrlBuilder,
         private readonly FilterService $filterService,
-        private readonly EntityManagerInterface $entityManager,
     ) {
         parent::__construct();
     }
@@ -40,17 +30,17 @@ class PullIconsWarmupCommand extends Command
      */
     public function __invoke(
         SymfonyStyle $io,
-        #[Option('Only this filter: games_pull_item_icon (the lists) or games_pull_item_preview (the artworks); both when omitted', suggestedValues: self::FILTERS)]
+        #[Option('Only this filter: games_pull_item_icon (the lists) or games_pull_item_preview (the artworks); both when omitted', suggestedValues: PullImageWarmup::FILTERS)]
         array $filter = [],
         #[Option('Only the game with this gameBiz, e.g. hk4e_global, endfield, nte, wuwa')]
         ?string $game = null,
         #[Option('Generate the images again, also the ones already cached')]
         bool $force = false,
     ): int {
-        $filters = $filter === [] ? self::FILTERS : array_values(array_unique($filter));
-        $unknown = array_diff($filters, self::FILTERS);
+        $filters = $filter === [] ? PullImageWarmup::FILTERS : array_values(array_unique($filter));
+        $unknown = array_diff($filters, PullImageWarmup::FILTERS);
         if ($unknown !== []) {
-            $io->error(sprintf('Unknown filter "%s": use %s.', implode('", "', $unknown), implode(' or ', self::FILTERS)));
+            $io->error(sprintf('Unknown filter "%s": use %s.', implode('", "', $unknown), implode(' or ', PullImageWarmup::FILTERS)));
 
             return Command::INVALID;
         }
@@ -60,7 +50,7 @@ class PullIconsWarmupCommand extends Command
             return Command::INVALID;
         }
 
-        $items = $this->findItems($game);
+        $items = $this->warmup->findItems($game);
         $generated = 0;
         $cached = 0;
         $errors = [];
@@ -97,34 +87,5 @@ class PullIconsWarmupCommand extends Command
         $errors === [] ? $io->success($summary) : $io->note($summary);
 
         return $errors === [] ? Command::SUCCESS : Command::FAILURE;
-    }
-
-    /**
-     * @return array<string, string> path of the image in the filter sets => name of the item, without duplicates
-     */
-    private function findItems(?string $game): array
-    {
-        $items = [];
-        foreach ($this->profiles->getProviders() as $provider) {
-            /** @var GameProfileInterface $profile */
-            foreach ($this->entityManager->getRepository($provider->getProfileClass())->findAll() as $profile) {
-                $gameBiz = (string) $profile->getGameBiz();
-                if (($game !== null && $gameBiz !== $game) || !$this->resolverManager->supportsGameBiz($gameBiz)) {
-                    continue;
-                }
-
-                foreach ($this->pullBuilders->find($profile)?->buildExport($profile)->banners ?? [] as $rows) {
-                    foreach ($rows as $row) {
-                        $path = $this->iconUrlBuilder->buildRowPathByGameBiz($gameBiz, $row);
-                        if ($path !== null) {
-                            $items[$path] = (string) $row['name'];
-                        }
-                    }
-                }
-            }
-        }
-        ksort($items);
-
-        return $items;
     }
 }

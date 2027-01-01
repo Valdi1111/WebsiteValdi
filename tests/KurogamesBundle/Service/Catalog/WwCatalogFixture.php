@@ -4,9 +4,11 @@ namespace App\Tests\KurogamesBundle\Service\Catalog;
 
 use App\GamesBundle\Service\Irminsul\IrminsulClient;
 use App\GamesBundle\Service\Irminsul\IrminsulPhaseNormalizer;
+use App\GamesBundle\Service\PullImageWarmup;
 use App\KurogamesBundle\Service\Catalog\WwCatalog;
 use App\KurogamesBundle\Service\Catalog\WwCatalogBuilder;
 use App\KurogamesBundle\Service\Catalog\WwCatalogUpdater;
+use App\Tests\GamesBundle\Fixtures\RecordingPullImageWarmup;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -67,9 +69,9 @@ final class WwCatalogFixture
         );
     }
 
-    public function updater(WwCatalog $catalog): WwCatalogUpdater
+    public function updater(WwCatalog $catalog, PullImageWarmup $images = new RecordingPullImageWarmup()): WwCatalogUpdater
     {
-        return new WwCatalogUpdater($this->builder(), $catalog, new NullLogger());
+        return new WwCatalogUpdater($this->builder(), $catalog, new NullLogger(), $images);
     }
 
     /**

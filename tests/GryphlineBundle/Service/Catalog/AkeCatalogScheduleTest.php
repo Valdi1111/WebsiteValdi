@@ -7,6 +7,7 @@ use App\GryphlineBundle\MessageHandler\Batch\AkeCatalogUpdateHandler;
 use App\GryphlineBundle\Scheduler\ScheduleProvider;
 use App\GryphlineBundle\Service\Catalog\AkeCatalog;
 use App\GryphlineBundle\Service\Catalog\AkeCatalogUpdater;
+use App\Tests\GamesBundle\Fixtures\RecordingPullImageWarmup;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -70,6 +71,6 @@ class AkeCatalogScheduleTest extends KernelTestCase
 
     private function createUpdater(AkeDataFixture $fixture, AkeCatalog $catalog): AkeCatalogUpdater
     {
-        return new AkeCatalogUpdater($fixture->builder(previous: $catalog), $catalog, new NullLogger());
+        return new AkeCatalogUpdater($fixture->builder(previous: $catalog), $catalog, new NullLogger(), new RecordingPullImageWarmup());
     }
 }

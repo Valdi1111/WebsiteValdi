@@ -85,4 +85,4 @@
   Reference for `KurogamesBundle` (Wuthering Waves): email + password login through the launcher SDK with rotating-token session renewal, profile sync from the role list, Waveplates/Dailies/Weeklies reminders and redeem code notifications, Convene tracker fed by the history URL (PowerShell script, PC only) and wuwatracker.com exports, and the nanoka + irminsul.gg catalog with icons, splash arts and rate-ups.
 
 - 🖼️ **[Pull Item Icons & Image Caching](PULL_ITEM_ICONS.md)**  
-  Shared `GamesBundle` pipeline (`PullItemIconResolverInterface`, `PullItemIconResolverManager`, `PullItemIconBinaryLoader`, `LiipImagineBundle` `games_pull_item_icon` WebP cache) and external CDN providers (`NanokaIconResolver`, `AkeDataIconResolver`, `NteAssetsIconResolver`, `WwNanokaIconResolver`).
+  Shared `GamesBundle` pipeline (`PullItemIconResolverInterface`, `PullItemIconResolverManager`, `PullImageWarmup`, `PullItemIconBinaryLoader`, `LiipImagineBundle` `games_pull_item_icon` WebP cache) and external CDN providers (`NanokaIconResolver`, `AkeDataIconResolver`, `NteAssetsIconResolver`, `WwNanokaIconResolver`).

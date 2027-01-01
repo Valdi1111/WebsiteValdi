@@ -361,12 +361,18 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
                 return [ArknightsEndfieldService::class => 100];
             }
 
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
+            }
+
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
             {
                 return 'https://cdn.test/' . $query->itemId . '.png';
             }
         };
         $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('isStored')->willReturn(true);
         $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => $filter . ':' . $path);
         $iconUrlBuilder = new PullItemIconUrlBuilder($cacheManager, new PullItemIconPathCodec(), new PullItemIconResolverManager([$resolver]));
 

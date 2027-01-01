@@ -24,4 +24,14 @@ interface PullItemIconResolverInterface
      * @param class-string|object $gameService
      */
     public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string;
+
+    /**
+     * The items of the game that the source knows and a pull can give, as the pulls name them: with the id of the item
+     * when the pulls have it, else with its name. Their images are made before a page asks for them (PullImageWarmup).
+     *
+     * @param class-string $gameService
+     *
+     * @return iterable<PullItemIconQuery>
+     */
+    public function getCatalogItems(string $gameService): iterable;
 }

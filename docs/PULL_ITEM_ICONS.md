@@ -6,36 +6,27 @@ This guide documents the shared **Pull Item Icon** resolution and caching pipeli
 
 ## 1. Architecture Overview
 
-Pull records stored in the database (`HoyoversePull`, `GryphlinePull`, `PerfectworldPull`, `KurogamesPull`, `ElementagamesPull`) do not persist remote CDN image URLs. Instead, the backend generates deterministic local **LiipImagine** URLs at read time and resolves/caches the external images lazily on first request:
+Pull records stored in the database (`HoyoversePull`, `GryphlinePull`, `PerfectworldPull`, `KurogamesPull`, `ElementagamesPull`) do not persist remote CDN image URLs. The `library_async` worker makes the local images (**LiipImagine**) of every item of the catalogs after each update of a catalog, and the backend gives the URL of an image only once it is there:
 
 ```text
-API Request (/pulls/overview or /pulls)
+Update of a catalog (daily task at 06:00, or the command of the game)
+  └─ PullImageWarmup::start($gameBiz)
+       └─ WarmUpPullImagesMessage on the library_async worker, a minute for each message
+            ├─ PullItemIconResolverManager::getCatalogItems($gameBiz), then the items of the stored pulls
+            └─ For each item without its images, LiipImagine makes them:
+                 ├─ games_pull_item_icon: PullItemIconBinaryLoader downloads the first icon URL of the resolvers that
+                 │    answers (games.pull_icon_fetch.client), resized to 128×128 (WebP, quality 100)
+                 └─ games_pull_item_preview: PullItemPreviewBinaryLoader downloads the artwork. Only when there is none
+                      (no URL, or every URL answered 404/410) it falls back to the icon candidates. A timeout/5xx throws
+                      NotLoadableException, and the next update tries again. The transparent borders are trimmed (filter
+                      "trim"), and the image is at most 1024 px (WebP, quality 85)
+
+API Request (/pulls/overview, /pulls or /timeline)
   └─ PullItemIconUrlBuilder::enrichPullRows($gameService, $rows)
-       ├─ PullItemIconPathCodec::encode($gameBiz, PullItemIconQuery)   (one path per row, shared by both URLs)
-       ├─ CacheManager::getBrowserPath($path, 'games_pull_item_icon')     → icon_url
-       └─ CacheManager::getBrowserPath($path, 'games_pull_item_preview')  → preview_url
-            └─ returns "/media/cache/resolve/<filter>/..." (or direct cached path)
+       ├─ PullItemIconPathCodec::encode($gameBiz, PullItemIconQuery)   (one path per item, shared by both URLs)
+       └─ icon_url and preview_url: CacheManager::getBrowserPath(), or null for an image that is not there
 
-Browser <img src="..." loading="lazy" />
-  ├─ Already cached on disk ──► served directly from public/media/cache/games_pull_item_icon/
-  └─ Cache miss (/media/cache/resolve/games_pull_item_icon/...)
-       └─ PullItemIconBinaryLoader::find($path)  [loader: games.pull_item_icon_loader]
-            ├─ PullItemIconPathCodec::decode($path)
-            ├─ PullItemIconResolverManager::resolveCandidateUrlsByGameBiz(...)
-            │    └─ Queries registered providers ordered by descending priority
-            ├─ Downloads source image via games.pull_icon_fetch.client (cascade fallback)
-            └─ LiipImagine converts & resizes to 128×128 WebP (quality: 100)
-                 └─ Writes public/media/cache/games_pull_item_icon/...
-
-Click on a thumbnail (antd Image preview, downloads preview_url only when opened)
-  └─ Cache miss (/media/cache/resolve/games_pull_item_preview/...)
-       └─ PullItemPreviewBinaryLoader::find($path)  [loader: games.pull_item_preview_loader]
-            ├─ PullItemIconResolverManager::resolvePreviewCandidateUrlsByGameBiz(...)
-            │    └─ Artwork URLs of the resolvers implementing PullItemPreviewResolverInterface
-            ├─ Downloads the artwork; only when there is none (no URL, or every URL answered 404/410)
-            │    falls back to the icon candidates. A timeout/5xx throws NotLoadableException (retried later)
-            └─ LiipImagine trims the transparent borders (filter "trim"), resizes to at most 1024 px (WebP, quality 85)
-                 └─ Writes public/media/cache/games_pull_item_preview/...
+Browser: files served directly from public/media/cache/games_pull_item_icon/ and games_pull_item_preview/
 ```
 
 ### Design Principles
@@ -43,7 +34,7 @@ Click on a thumbnail (antd Image preview, downloads preview_url only when opened
 - **Multi-provider priority & fallback**: Multiple resolvers can declare support for the same game service with different priorities. `PullItemIconResolverManager` orders them by descending priority, and `PullItemIconBinaryLoader` tries each candidate URL until a valid image (`HTTP 200`, `image/*`) is downloaded.
 - **Optional artwork (`PullItemPreviewResolverInterface`)**: a resolver that also knows the full artwork of an item (gacha splash, portrait, weapon art) implements this extension of the icon interface. Items without artwork preview their icon source.
 - **Never cache a fallback by accident**: LiipImagine keeps whatever a data loader returns for good, so the preview falls back to the icon only on a definitive absence of artwork; transient failures leave the preview unresolved.
-- **No external network calls during API list/overview requests**: Generating URLs is purely local string encoding; CDN catalog fetches and image downloads only happen on a LiipImagine cache miss.
+- **No page waits for a CDN**: LiipImagine would make a missing image when the browser asks for it, and keep a PHP-FPM process busy with the download. There are 5 of them for every site, so there is no URL before the image, as for the covers of the books and the manga. The share card takes only the icons that are there too.
 
 ---
 
@@ -52,7 +43,7 @@ Click on a thumbnail (antd Image preview, downloads preview_url only when opened
 | Component | Path | Responsibility |
 | :--- | :--- | :--- |
 | **`PullItemIconQuery`** | `src/GamesBundle/src/Model/Game/PullItemIconQuery.php` | Immutable lookup DTO (`itemId`, `name`, `itemType`, `rarity`) with `fromPullRow()` helper. |
-| **`PullItemIconResolverInterface`** | `src/GamesBundle/src/Model/Game/PullItemIconResolverInterface.php` | Contract for external icon providers (`getSupportedGameServices()`, `resolveUrl()`). |
+| **`PullItemIconResolverInterface`** | `src/GamesBundle/src/Model/Game/PullItemIconResolverInterface.php` | Contract for external icon providers (`getSupportedGameServices()`, `resolveUrl()`, and `getCatalogItems()`, the items whose images are made ahead of time). |
 | **`PullItemPreviewResolverInterface`** | `src/GamesBundle/src/Model/Game/PullItemPreviewResolverInterface.php` | Optional extension for providers that know the full artwork (`resolvePreviewUrl()`, null when the item has none). |
 | **`GamesBundle::loadExtension()`** | `src/GamesBundle/GamesBundle.php` | Registers autoconfiguration tag `games.pull_item_icon_resolver` on `PullItemIconResolverInterface`. |
 | **`PullItemIconResolverManager`** | `src/GamesBundle/src/Service/PullItemIconResolverManager.php` | Collects tagged resolvers via `#[AutowireIterator('games.pull_item_icon_resolver')]`, indexes them by game service FQCN and `gameBiz`, sorts by descending priority, and produces candidate URL lists (icons: `resolveCandidateUrlsByGameBiz()`, artwork: `resolvePreviewCandidateUrlsByGameBiz()`). |
@@ -62,7 +53,8 @@ Click on a thumbnail (antd Image preview, downloads preview_url only when opened
 | **`PullItemIconBinaryLoader`** | `src/GamesBundle/src/Service/PullItemIconBinaryLoader.php` | Data loader `games.pull_item_icon_loader`: the icon candidates (or `NotLoadableException`). |
 | **`PullItemPreviewBinaryLoader`** | `src/GamesBundle/src/Service/PullItemPreviewBinaryLoader.php` | Data loader `games.pull_item_preview_loader`: the artwork candidates, then the icon ones only when the item has no artwork. |
 | **`TrimFilterLoader`** (CoreBundle) | `src/CoreBundle/src/Service/TrimFilterLoader.php` | LiipImagine filter `trim` (option `threshold`, the opacity up to which a pixel counts as transparent, default 0.05): removes the transparent borders, including the nearly invisible haze many artworks spread over their canvas (imagick driver, images with an alpha channel only). |
-| **`PullIconsWarmupCommand`** | `src/GamesBundle/src/Command/PullIconsWarmupCommand.php` | `app:pulls:warmup-icons`: generates the images of the items of the stored pulls ahead of time (see §6). |
+| **`PullImageWarmup`** | `src/GamesBundle/src/Service/PullImageWarmup.php` | Makes the images that are not there, of the items of the catalogs and of the stored pulls. Every update of a catalog starts it (`WarmUpPullImagesMessage`, on `library_async`). |
+| **`PullIconsWarmupCommand`** | `src/GamesBundle/src/Command/PullIconsWarmupCommand.php` | `app:pulls:warmup-icons`: the same by hand, until the end (see §6). |
 | **`PullIconResolversCommand`** | `src/GamesBundle/src/Command/PullIconResolversCommand.php` | CLI diagnostic tool (`app:pulls:icon-resolvers`) to inspect the resolved icon and artwork URLs and test CDN responses. |
 
 ### Path Encoding Rules (`PullItemIconPathCodec`)
@@ -70,6 +62,7 @@ Click on a thumbnail (antd Image preview, downloads preview_url only when opened
   - `{gameBiz}/id/{typeSlug}/{itemId}.webp` (e.g. `hkrpg_global/id/character/1001.webp`)
 - When `itemId` is empty (Genshin Impact gacha logs and Silver Palace records, which have no item id) and `name` is present:
   - `{gameBiz}/name/{typeSlug}/{base64url(name)}.webp` (e.g. `hk4e_global/name/character/S2VxaW5n.webp`)
+- The type is `character` or `weapon` for every game, whatever the source calls it (`Agents`, `char`, `resonator`; `Light Cone`, `W-Engines`, `arc`, `motive`), and the id is in lower case. So an item has one image, asked for by the pulls, the timeline or the catalog. The other types stay as they are (`bangboo`, `cosmetic`, `item`).
 
 ### LiipImagine & HTTP Client Configuration
 - `src/GamesBundle/config/packages/liip_imagine.yaml`:
@@ -114,10 +107,10 @@ Every provider implements `PullItemPreviewResolverInterface`. Previews show the 
 | **Silver Palace** | characters `GachaResultCharacter/T_CharacterPortrait_{id}` (2048×2048), Motives `Bg/T_Icon_CharacterWeapon_BG_{id}` (2560×1280) | — |
 
 ### Catalog Caching & Resilience
-`NanokaIconResolver` uses a dedicated Symfony filesystem cache pool (`hoyoverse.item_icons.cache`, 24-hour TTL); `AkeDataIconResolver`, `NteAssetsIconResolver`, `WwNanokaIconResolver` and `SpEvernessIconResolver` read the catalog their bundle builds (no expiry, never built on demand) and need none of the following:
-- **Stampede protection**: `CacheInterface::get()` locks concurrent catalog builds when the browser opens many parallel image requests on first visit.
+`NanokaIconResolver` uses a dedicated Symfony filesystem cache pool (`hoyoverse.item_icons.cache`, 24-hour TTL), read again by the daily update of the banner catalogs (`NanokaCatalogService::refresh()`; a list that cannot be read leaves the stored one); `AkeDataIconResolver`, `NteAssetsIconResolver`, `WwNanokaIconResolver` and `SpEvernessIconResolver` read the catalog their bundle builds (no expiry, never built on demand) and need none of the following:
+- **Stampede protection**: `CacheInterface::get()` locks concurrent catalog builds.
 - **Compact indices**: Only normalized lookup maps (e.g. `[id => iconPath]` / `[normalizedName => icon]`) are cached rather than full upstream JSON payloads.
-- **Short negative backoff**: Failed upstream catalog requests are cached for `300s` (`5m`) so an external outage does not stall every thumbnail request on the page.
+- **Short negative backoff**: Failed upstream catalog requests are cached for `300s` (`5m`) so an external outage does not stall every lookup.
 
 ---
 
@@ -125,7 +118,7 @@ Every provider implements `PullItemPreviewResolverInterface`. Previews show the 
 
 ### Backend (Repositories & Controllers)
 - The pity calculators ([`HoyoversePullStatsCalculator`](../src/HoyoverseBundle/src/Service/Pull/HoyoversePullStatsCalculator.php), [`GryphlinePullStatsCalculator`](../src/GryphlineBundle/src/Service/Pull/GryphlinePullStatsCalculator.php), [`PerfectworldPullStatsCalculator`](../src/PerfectworldBundle/src/Service/Pull/PerfectworldPullStatsCalculator.php), [`KurogamesPullStatsCalculator`](../src/KurogamesBundle/src/Service/Pull/KurogamesPullStatsCalculator.php)) include `'item_id'` in each `recent_s_pulls` entry.
-- The `ApiGameProfilesController` classes enrich `recent_s_pulls` (in `/pulls/overview`) and paginated `items` (in `/pulls`) via `PullItemIconUrlBuilder::enrichPullRows($gameService, ...)`, appending `'icon_url'` and `'preview_url'` (also to `oldest_s`, `pools[].featured` and the manual pull suggestions). Filler rows (`origin = filler`, the "?" placeholders of missing pulls) and bonus entries without an item (Endfield Headhunting Dossier) get both URLs `null` without a resolver lookup.
+- The `ApiGameProfilesController` classes enrich `recent_s_pulls` (in `/pulls/overview`) and paginated `items` (in `/pulls`) via `PullItemIconUrlBuilder::enrichPullRows($gameService, ...)`, appending `'icon_url'` and `'preview_url'` (also to `oldest_s`, `pools[].featured` and the manual pull suggestions). Filler rows (`origin = filler`, the "?" placeholders of missing pulls) and bonus entries without an item (Endfield Headhunting Dossier) get both URLs `null` without a resolver lookup, and so does an image that is not made yet.
 - `UserTimeline` (`GET /api/timeline`) does the same for the items of the banners, which it knows by game and not by game service: `enrichPullRowsByGameBiz($gameBiz, ...)`. Endfield and Neverness to Everness find the id by name in their catalogs (`findByName()`); an item that the catalog does not have yet shows its initials.
 
 ### Frontend (React / Ant Design)
@@ -151,9 +144,10 @@ The game profile avatar (square, `profile.icon_url`, no preview) is the separate
    }
    ```
 2. Make sure the target game service exposes `public static function getGameBiz(): string`.
-3. Register the service in Symfony DI (autoconfiguration automatically applies the `games.pull_item_icon_resolver` tag).
-4. If the game needs catalog lookups, configure a dedicated HTTP client and cache pool with `CacheInterface::get()` stampede protection.
-5. If the provider also has the full artwork of the items, implement `PullItemPreviewResolverInterface` instead (it extends the icon interface) and return `null` from `resolvePreviewUrl()` for the items without one: their preview shows the icon source.
+3. List the items of the game in `getCatalogItems()`, with the id, the name and the type that the pulls have: the path of the image comes from them. Call `PullImageWarmup::start()` at the end of the update of the catalog.
+4. Register the service in Symfony DI (autoconfiguration automatically applies the `games.pull_item_icon_resolver` tag).
+5. If the game needs catalog lookups, configure a dedicated HTTP client and cache pool with `CacheInterface::get()` stampede protection.
+6. If the provider also has the full artwork of the items, implement `PullItemPreviewResolverInterface` instead (it extends the icon interface) and return `null` from `resolvePreviewUrl()` for the items without one: their preview shows the icon source.
 
 ---
 
@@ -172,16 +166,17 @@ The game profile avatar (square, `profile.icon_url`, no preview) is the separate
   php bin/console app:pulls:icon-resolvers -g wuwa --id=<resourceId> -t resonator --check-http
   php bin/console app:pulls:icon-resolvers -g sp --name="Cinderella" -t Character --check-http
   ```
-- **Generate the images ahead of time**, e.g. after a cache clear or a first import, so that the pulls page does not wait for the CDNs:
+- **Generate the images by hand**, e.g. after a cache clear: the next update of the catalogs does it too, at 06:00.
   ```bash
   php bin/console app:pulls:warmup-icons
   php bin/console app:pulls:warmup-icons --filter=games_pull_item_icon --game=endfield
   ```
-  - The items are the distinct ones of the stored pulls of every profile, read from the rows of the CSV export, so the paths are those of the pulls page. Unknown pulls and gifts without an item are left out. The featured items of the banners table that nobody pulled are not generated.
+  - The items are the ones of the catalogs (`getCatalogItems()` of the resolvers) and the distinct ones of the stored pulls of every profile. Of the catalog of Neverness to Everness only the characters, the Arcs and what has an illustration: the other 2,000 entries are materials. The pulls of Genshin Impact have a name and no id, so its images are made by name, and for the 5★ by id too, for the ones that are added by hand.
   - Both filters by default (`--filter` can be repeated), every game or the one of `--game=<gameBiz>`. The images already cached are left alone and counted apart; `--force` generates them again.
-  - The images are downloaded one at a time. One that cannot be generated does not stop the others: it is listed at the end, nothing is cached for it, and the exit code is a failure. A manual pull with a name typed by hand is always in that list when the name matches no item.
+  - The images are downloaded one at a time. One that cannot be generated does not stop the others: it is listed at the end, nothing is cached for it, and the exit code is a failure. Some items of the catalogs have no image in the source, and a manual pull with a name typed by hand has none when the name matches no item.
+  - On 2027-01-01 the 1,655 paths gave 3,242 images, 160 MB. One worker of the development machine needs 9 minutes for all of them. 34 paths have no image in the source, almost all of them weapons of Genshin Impact that no banner gives.
   - The command writes in `public/media/cache/` as whoever runs it: on production run it as the deploy user, a member of `www-data` ([BooksBundle README §4.8](../src/BooksBundle/README.md#48-making-the-images-of-the-covers-bookscoverswarmup) has the details). The deploy does not run it.
-- **Clear cached pull item thumbnails / previews** (will regenerate on next request):
+- **Clear cached pull item thumbnails / previews** (the pages show initials until they are made again):
   ```bash
   php bin/console liip:imagine:cache:remove --filter=games_pull_item_icon
   php bin/console liip:imagine:cache:remove --filter=games_pull_item_preview

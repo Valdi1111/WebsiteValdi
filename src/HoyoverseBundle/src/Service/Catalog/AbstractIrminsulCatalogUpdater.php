@@ -2,11 +2,16 @@
 
 namespace App\HoyoverseBundle\Service\Catalog;
 
+use App\GamesBundle\Service\PullImageWarmup;
+use App\HoyoverseBundle\Service\Pull\NanokaCatalogService;
 use Psr\Log\LoggerInterface;
 
 /**
  * Rebuilds and saves the banner catalog of a HoYoverse game (used by the hoyoverse:<game>-catalog:update command and
  * the scheduled <game>_catalog_update task). No backfill is needed: rate-up flags are computed when pulls are read.
+ *
+ * The items of the game, with their images, are in another catalog (NanokaCatalogService), which is read again too. Then
+ * the worker makes the images that are not there.
  */
 abstract class AbstractIrminsulCatalogUpdater
 {
@@ -14,6 +19,9 @@ abstract class AbstractIrminsulCatalogUpdater
         private readonly AbstractIrminsulCatalogBuilder $builder,
         private readonly AbstractIrminsulCatalog $catalog,
         private readonly LoggerInterface $logger,
+        private readonly NanokaCatalogService $items,
+        private readonly PullImageWarmup $images,
+        private readonly string $gameBiz,
     ) {
     }
 
@@ -56,6 +64,8 @@ abstract class AbstractIrminsulCatalogUpdater
             count($saved['items']),
             count($saved['phases']),
         ));
+        $this->items->refresh($this->gameBiz);
+        $this->images->start($this->gameBiz);
 
         return [
             'fetched_at' => (string) $saved['fetched_at'],

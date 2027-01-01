@@ -2,12 +2,15 @@
 
 namespace App\KurogamesBundle\Service\Catalog;
 
+use App\GamesBundle\Service\PullImageWarmup;
+use App\KurogamesBundle\Service\WutheringWavesService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * Rebuilds and saves the Wuthering Waves catalog (used by kurogames:ww-catalog:update and the scheduled
- * catalog_update task). No backfill is needed: names, icons and rate-up flags are read when the pulls are.
+ * catalog_update task). No backfill is needed: names, icons and rate-up flags are read when the pulls are. Then the worker
+ * makes the images of the items that are not there.
  */
 class WwCatalogUpdater
 {
@@ -22,6 +25,7 @@ class WwCatalogUpdater
         private readonly WwCatalog $catalog,
         #[Target('kurogames.ww')]
         private readonly LoggerInterface $logger,
+        private readonly PullImageWarmup $images,
     ) {
     }
 
@@ -85,6 +89,7 @@ class WwCatalogUpdater
             $result['resonator_phases'],
             $result['weapon_phases'],
         ));
+        $this->images->start(WutheringWavesService::GAME_BIZ);
 
         return $result;
     }

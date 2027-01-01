@@ -35,6 +35,13 @@ class AkeDataIconResolver implements PullItemPreviewResolverInterface
         return $this->supports($gameService) ? $this->catalog->getPreviewUrl((string) $query->itemId) : null;
     }
 
+    public function getCatalogItems(string $gameService): iterable
+    {
+        foreach ($this->catalog->all()['items'] as $id => $item) {
+            yield new PullItemIconQuery(itemId: (string) $id, name: $item['name'], itemType: $item['type']);
+        }
+    }
+
     /**
      * @param class-string|object $gameService
      */

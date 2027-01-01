@@ -44,4 +44,13 @@ class AkeDataIconResolverTest extends TestCase
         $this->assertNull($resolver->resolveUrl(\stdClass::class, $query), 'Another game');
         $this->assertNull(new AkeDataIconResolver(new AkeCatalog(new ArrayAdapter()))->resolveUrl(ArknightsEndfieldService::class, $query), 'No catalog');
     }
+
+    public function testListsTheItemsOfTheCatalog(): void
+    {
+        $catalog = new AkeCatalog(new ArrayAdapter());
+        $catalog->save(['version' => 'v1', 'built_at' => 'now', 'items' => ['chr_0004_pelica' => ['id' => 'chr_0004_pelica', 'name' => 'Perlica', 'rarity' => 5, 'type' => 'char']]]);
+
+        $this->assertEquals([new PullItemIconQuery('chr_0004_pelica', 'Perlica', 'char')], [...new AkeDataIconResolver($catalog)->getCatalogItems(ArknightsEndfieldService::class)]);
+        $this->assertSame([], [...new AkeDataIconResolver(new AkeCatalog(new ArrayAdapter()))->getCatalogItems(ArknightsEndfieldService::class)], 'No catalog');
+    }
 }

@@ -160,6 +160,49 @@ class PullIconResolversTest extends TestCase
         $this->assertNull($resolver->resolvePreviewUrl(\stdClass::class, new PullItemIconQuery(itemId: '1102', itemType: 'Character')));
     }
 
+    public function testListsTheItemsAsThePullsNameThem(): void
+    {
+        $resolver = new NanokaIconResolver(new NanokaCatalogService($this->createNanokaPreviewClient(), new ArrayAdapter()));
+        $list = static fn (string $gameService): array => array_map(static fn (PullItemIconQuery $item): string => $item->itemType.' '.($item->itemId ?? $item->name), [...$resolver->getCatalogItems($gameService)]);
+
+        $this->assertSame([
+            'Character Raiden Shogun', 'Character 10000052', 'Character Collei',
+            'Weapon Dull Blade', 'Weapon Engulfing Lightning', 'Weapon 13509', "Weapon Shatanaya's Frostsilver", 'Weapon Specialized Frag Crystals within the Shadow Realm', 'Weapon Serpent Devourer',
+        ], $list(GenshinImpactService::class), 'The pulls have names, and the S added by hand have ids');
+        $this->assertSame(['Agents 1011', 'Agents 1221', 'W-Engines 14102', 'Bangboo 53001'], $list(ZenlessZoneZeroService::class));
+        $this->assertSame([], $list(HonkaiStarRailService::class), 'The source cannot be read');
+    }
+
+    public function testTheDailyUpdateReadsTheItemsAgain(): void
+    {
+        $names = ['Anby'];
+        $isDown = false;
+        $client = new MockHttpClient(static function (string $method, string $url) use (&$names, &$isDown): MockResponse {
+            return match (true) {
+                $isDown => new MockResponse('', ['http_code' => 503]),
+                str_ends_with($url, '/manifest.json') => new MockResponse('{"zzz":{"live":"3.3"}}'),
+                str_ends_with($url, '/character.json') => new MockResponse(json_encode(array_map(static fn (string $name): array => ['en' => $name], $names), JSON_THROW_ON_ERROR)),
+                default => new MockResponse('{}'),
+            };
+        }, 'https://static.nanoka.cc');
+        $catalog = new NanokaCatalogService($client, new ArrayAdapter());
+        $read = static fn (): array => array_column($catalog->getZzzCatalog()['id_char'] ?? [], 'name');
+        $this->assertSame(['Anby'], $read());
+
+        $names[] = 'Yanagi';
+        $catalog->reset();
+        $this->assertSame(['Anby'], $read(), 'Kept for a day');
+
+        $catalog->refresh(ZenlessZoneZeroService::GAME_BIZ);
+        $this->assertSame(['Anby', 'Yanagi'], $read());
+
+        $isDown = true;
+        $catalog->refresh(ZenlessZoneZeroService::GAME_BIZ);
+        $this->assertSame(['Anby', 'Yanagi'], $read(), 'The source cannot be read: the stored catalog stays');
+        $catalog->reset();
+        $this->assertSame(['Anby', 'Yanagi'], $read());
+    }
+
     private function createNanokaPreviewClient(): MockHttpClient
     {
         return new MockHttpClient(function (string $method, string $url): MockResponse {

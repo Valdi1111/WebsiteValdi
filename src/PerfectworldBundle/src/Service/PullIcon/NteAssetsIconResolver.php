@@ -45,6 +45,19 @@ class NteAssetsIconResolver implements PullItemPreviewResolverInterface
     }
 
     /**
+     * The characters and the Arcs, and what else has an illustration: those are the prizes of the boards. The catalog also
+     * has about two thousand materials, which no board gives.
+     */
+    public function getCatalogItems(string $gameService): iterable
+    {
+        foreach ($this->catalog->all()['items'] as $id => $item) {
+            if (in_array($item['type'] ?? null, [NteCatalog::TYPE_CHARACTER, NteCatalog::TYPE_ARC], true) || ($item['preview_path'] ?? null) !== null) {
+                yield new PullItemIconQuery(itemId: (string) $id, name: $item['name'] ?? null, itemType: $item['type'] ?? null);
+            }
+        }
+    }
+
+    /**
      * Item id of an NTE query, null for another game or a query without id.
      *
      * @param class-string|object $gameService

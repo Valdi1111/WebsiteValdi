@@ -155,7 +155,7 @@ systemctl show php8.5-fpm supervisor -p Id -p PrivateTmp
 
 Templates use the placeholders `{{NAME}}`, `{{QUEUE}}`, `{{OPTIONS}}`, `{{NUMPROCS}}`, `{{APP_DIR}}`, `{{WORKER_USER}}` (`www-data`), `{{DEPLOY_USER}}` and `{{DEPLOY_HOME}}`. Logs go to `var/log/<program>.log` (`var/log/<program>_<NN>.log` for `messenger-multi` and `messenger-download`).
 
-The list currently covers `node-services`; the `core` worker (`core_chat`, the commands and buttons of the chat bot, then `core_async`, the emails and the notifications); the `library` worker (`library_async`: the scans, the metadata, the covers and the other operations of the anime, the books and the manga, which can take minutes); the `files` worker (`files_async`: the files that the file managers copy, or move to another disk, and the archives that they extract, one after the other, see the [guide](../src/CoreBundle/src/Model/FileManager/README.md#copy-and-move)); the workers of the games (below); 6 `anime_episode_download` workers; the `books_editor` worker (EPUBCheck runs of the EPUB editor, see [§2.8](#28-epubcheck-epub-editor)); and one scheduler for every schedule (`scheduler_.*`, so a schedule added later needs no new line).
+The list currently covers `node-services`; the `core` worker (`core_chat`, the commands and buttons of the chat bot, then `core_async`, the emails and the notifications); the `library` worker (`library_async`: the scans, the metadata, the covers and the other operations of the anime, the books and the manga, which can take minutes, and the images of the items of the games); the `files` worker (`files_async`: the files that the file managers copy, or move to another disk, and the archives that they extract, one after the other, see the [guide](../src/CoreBundle/src/Model/FileManager/README.md#copy-and-move)); the workers of the games (below); 6 `anime_episode_download` workers; the `books_editor` worker (EPUBCheck runs of the EPUB editor, see [§2.8](#28-epubcheck-epub-editor)); and one scheduler for every schedule (`scheduler_.*`, so a schedule added later needs no new line).
 
 **Workers of the games.** An idle worker takes about 27 MB on the Raspberry Pi (measured on 2026-12-26: 922 MB for 34 workers), so the providers share their workers:
 
@@ -206,7 +206,7 @@ After the first deploy also run `php bin/console perfectworld:nte-catalog:update
 
 The Kuro Games provider (Wuthering Waves, see the [KurogamesBundle guide](../src/KurogamesBundle/README.md#deployment)) needs the same steps after the deploy of the release that adds it: `sudo scripts/setup-supervisor.sh` for its `kurogames` and `kurogames_pulls` queues and its `kurogames` schedule (while no worker reads `kurogames_pulls`, a pasted convene link expires in the queue), then `php bin/console kurogames:ww-catalog:update` once to build the Wuthering Waves catalog (items and images from nanoka, banners from irminsul.gg; refreshed daily by the `kurogames` schedule). Its tables and roles come with the migrations; grant `ROLE_USER_KUROGAMES` to the users who need the tab (the deploy script already clears `core.security_hierarchy.cache`).
 
-The Silver Palace item catalog (icons and artworks of the pulls, from sp.everness.info) is built once with `php bin/console elementagames:sp-catalog:update`, then refreshed daily by the `elementagames` schedule. Until then the pulls show initials. `php bin/console app:pulls:warmup-icons --game=sp` then generates the images of the stored pulls ahead of time ([details](PULL_ITEM_ICONS.md#6-diagnostics--cache-management)).
+The Silver Palace item catalog (icons and artworks of the pulls, from sp.everness.info) is built once with `php bin/console elementagames:sp-catalog:update`, then refreshed daily by the `elementagames` schedule. Until then the pulls show initials. Each update of a catalog also makes the images of its new items, on the `library` worker ([details](PULL_ITEM_ICONS.md#6-diagnostics--cache-management)).
 
 The HoYoverse banner catalogs (rate-up flags and banner phases, from irminsul.gg) are built the same way, once, then refreshed daily by the `hoyoverse` schedule:
 
@@ -227,6 +227,13 @@ The timeline of the games (events and banners) is empty until the `timeline_upda
 
 ```bash
 php bin/console games:timeline:update
+```
+
+After the release where the worker makes the images of the items of the games, their addresses are others. Run these two once, as the deploy user: the first one removes the old images, the second one makes the new ones (160 MB, 9 minutes on the development machine, longer on a Raspberry Pi). Until then the pulls and the timeline show initials, at most until the updates of 06:00 ([details](PULL_ITEM_ICONS.md#6-diagnostics--cache-management)).
+
+```bash
+php bin/console liip:imagine:cache:remove --filter=games_pull_item_icon --filter=games_pull_item_preview --env=prod
+php bin/console app:pulls:warmup-icons --env=prod
 ```
 
 After the release where only the worker makes the covers of the books, run `php bin/console books:covers:warmup --env=prod` once, as the deploy user, when the `library` worker runs. Until then the covers that no page had asked for are not shown ([details](../src/BooksBundle/README.md#48-making-the-images-of-the-covers-bookscoverswarmup)).

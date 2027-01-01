@@ -17,6 +17,7 @@ use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Repository\HoyoverseAccountRepository;
 use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
+use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
@@ -90,6 +91,12 @@ class ApiTimelineControllerTest extends WebTestCase
             static fn (array $games): array => array_values(array_filter($stored, static fn (TimelineEntry $entry): bool => in_array($entry->getGame(), $games, true))),
         );
         static::getContainer()->set(TimelineEntryRepository::class, $repository);
+
+        // Every image is there
+        $images = $this->createStub(CacheManager::class);
+        $images->method('isStored')->willReturn(true);
+        $images->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "/$filter/$path");
+        static::getContainer()->set('liip_imagine.cache.manager', $images);
 
         $client->request('GET', self::url('games.domain_name', '/api/timeline'));
         $this->assertResponseIsSuccessful();

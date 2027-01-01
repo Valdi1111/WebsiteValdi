@@ -6,6 +6,22 @@ use App\GamesBundle\Model\Game\PullItemIconQuery;
 
 class PullItemIconPathCodec
 {
+    /**
+     * Each source has its own word for the type of an item (the pulls, the catalogs, the timeline). With one word for
+     * all of them an item has one image, whoever asks for it.
+     */
+    private const array TYPE_SLUGS = [
+        'agent' => 'character',
+        'agents' => 'character',
+        'char' => 'character',
+        'resonator' => 'character',
+        'arc' => 'weapon',
+        'light-cone' => 'weapon',
+        'motive' => 'weapon',
+        'w-engine' => 'weapon',
+        'w-engines' => 'weapon',
+    ];
+
     public function encode(string $gameBiz, PullItemIconQuery $query): ?string
     {
         if (!preg_match('/^[a-z0-9_]+$/', $gameBiz)) {
@@ -15,7 +31,8 @@ class PullItemIconPathCodec
         $typeSlug = $this->normalizeTypeSlug($query->itemType);
 
         if ($query->itemId !== null && $query->itemId !== '' && preg_match('/^[A-Za-z0-9_-]+$/', $query->itemId)) {
-            return sprintf('%s/id/%s/%s.webp', $gameBiz, $typeSlug, $query->itemId);
+            // The exports of Neverness to Everness change the capitals of an id
+            return sprintf('%s/id/%s/%s.webp', $gameBiz, $typeSlug, strtolower($query->itemId));
         }
 
         $name = $query->name !== null ? trim($query->name) : '';
@@ -75,6 +92,6 @@ class PullItemIconPathCodec
 
         $slug = trim((string) preg_replace('/[^a-z0-9_-]+/', '-', strtolower(trim($itemType))), '-');
 
-        return $slug !== '' ? $slug : 'any';
+        return self::TYPE_SLUGS[$slug] ?? ($slug !== '' ? $slug : 'any');
     }
 }

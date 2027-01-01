@@ -42,6 +42,13 @@ class WwNanokaIconResolver implements PullItemPreviewResolverInterface
         return self::toUrl($this->findItem($gameService, $query)?->previewPath);
     }
 
+    public function getCatalogItems(string $gameService): iterable
+    {
+        foreach ($this->catalog->getItems() as $item) {
+            yield new PullItemIconQuery(itemId: (string) $item->id, name: $item->name, itemType: $item->type);
+        }
+    }
+
     /**
      * @param class-string|object $gameService
      */

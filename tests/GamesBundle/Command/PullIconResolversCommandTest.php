@@ -23,6 +23,11 @@ class PullIconResolversCommandTest extends TestCase
                 return [HonkaiStarRailService::class => 100];
             }
 
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
+            }
+
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
             {
                 return 'https://cdn.example/icon/' . $query->itemId . '.webp';
@@ -54,6 +59,11 @@ class PullIconResolversCommandTest extends TestCase
             public static function getSupportedGameServices(): array
             {
                 return [HonkaiStarRailService::class => 100];
+            }
+
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
             }
 
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string

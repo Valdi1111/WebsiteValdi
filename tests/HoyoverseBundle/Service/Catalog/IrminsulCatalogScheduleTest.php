@@ -18,6 +18,8 @@ use App\HoyoverseBundle\Service\Catalog\HsrCatalogUpdater;
 use App\HoyoverseBundle\Service\Catalog\ZzzCatalog;
 use App\HoyoverseBundle\Service\Catalog\ZzzCatalogBuilder;
 use App\HoyoverseBundle\Service\Catalog\ZzzCatalogUpdater;
+use App\HoyoverseBundle\Service\Pull\NanokaCatalogService;
+use App\Tests\GamesBundle\Fixtures\RecordingPullImageWarmup;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -84,14 +86,18 @@ class IrminsulCatalogScheduleTest extends KernelTestCase
         $gi = new GiCatalog(new ArrayAdapter());
         $hsr = new HsrCatalog(new ArrayAdapter());
         $zzz = new ZzzCatalog(new ArrayAdapter());
+        $items = $this->createMock(NanokaCatalogService::class);
+        $items->expects($this->exactly(3))->method('refresh');
+        $images = new RecordingPullImageWarmup();
 
-        new GiCatalogUpdateHandler(new GiCatalogUpdater(new GiCatalogBuilder($fixture->irminsulClient(), $normalizer, new NullLogger()), $gi, new NullLogger()))(new GiCatalogUpdateMessage());
-        new HsrCatalogUpdateHandler(new HsrCatalogUpdater(new HsrCatalogBuilder($fixture->irminsulClient(), $normalizer, new NullLogger()), $hsr, new NullLogger()))(new HsrCatalogUpdateMessage());
-        new ZzzCatalogUpdateHandler(new ZzzCatalogUpdater(new ZzzCatalogBuilder($fixture->irminsulClient(), $normalizer, new NullLogger()), $zzz, new NullLogger()))(new ZzzCatalogUpdateMessage());
+        new GiCatalogUpdateHandler(new GiCatalogUpdater(new GiCatalogBuilder($fixture->irminsulClient(), $normalizer, new NullLogger()), $gi, new NullLogger(), $items, $images))(new GiCatalogUpdateMessage());
+        new HsrCatalogUpdateHandler(new HsrCatalogUpdater(new HsrCatalogBuilder($fixture->irminsulClient(), $normalizer, new NullLogger()), $hsr, new NullLogger(), $items, $images))(new HsrCatalogUpdateMessage());
+        new ZzzCatalogUpdateHandler(new ZzzCatalogUpdater(new ZzzCatalogBuilder($fixture->irminsulClient(), $normalizer, new NullLogger()), $zzz, new NullLogger(), $items, $images))(new ZzzCatalogUpdateMessage());
 
         $this->assertSame('Zhongli', $gi->findItem('10000030')['name']);
         $this->assertSame('Seele', $hsr->findItem('1102')['name']);
         $this->assertSame('Burnice', $zzz->findItem('1171')['name']);
+        $this->assertSame(['hk4e_global', 'hkrpg_global', 'nap_global'], $images->started, 'The images of the new items');
         $this->assertSame(['genshin', 'hsr', 'zzz'], array_values(array_unique(array_map(static fn (string $path): string => explode('/', $path)[1], $fixture->requestedPaths))));
     }
 
@@ -102,6 +108,8 @@ class IrminsulCatalogScheduleTest extends KernelTestCase
             new GiCatalogBuilder(new IrminsulFixture(['v2/genshin/weapons.json' => null])->irminsulClient(), IrminsulFixture::normalizer(), new NullLogger()),
             $catalog,
             new NullLogger(),
+            $this->createStub(NanokaCatalogService::class),
+            new RecordingPullImageWarmup(),
         );
 
         $this->expectException(\RuntimeException::class);

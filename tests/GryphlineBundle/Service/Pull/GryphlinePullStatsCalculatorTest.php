@@ -385,7 +385,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
 
         $this->assertSame(0, $result['summary']['total_pulls']);
         $this->assertSame(0, $result['summary']['currency_spent']);
-        $this->assertSame(50, $result['summary']['s_max_pity']);
+        $this->assertSame(40, $result['summary']['s_max_pity'], 'Beginner Headhunting guarantees a 6★ within its 40 headhunts');
         $this->assertSame(0.0, $result['summary']['avg_s_pity']);
         $this->assertSame(0.0, $result['summary']['avg_a_pity']);
         $this->assertSame([], $result['summary']['recent_s_pulls']);

@@ -423,7 +423,6 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
                                 placement="left"
                                 size="100%"
                                 onClose={() => setTreeDrawerOpen(false)}
-                                closable={{ placement: 'end' }}
                                 destroyOnHidden
                                 open={treeDrawerOpen}
                                 styles={{
@@ -439,7 +438,6 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
                                 size="80%"
                                 open={showPreview}
                                 onClose={() => setShowPreview(false)}
-                                closable={{ placement: 'end' }}
                                 destroyOnHidden
                                 title={null}
                                 styles={{

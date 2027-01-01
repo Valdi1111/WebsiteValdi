@@ -5,11 +5,11 @@ import SettingRow from "@GamesBundle/components/SettingRow";
 import React, { useState, useCallback } from "react";
 import {
     Drawer,
+    Flex,
     Form,
     InputNumber,
     Switch,
     Button,
-    Space,
     Divider,
     Descriptions,
     Tag,
@@ -112,10 +112,10 @@ export default function GameProfileSettingsDrawer({ open, account, profileId, on
             open={open}
             afterOpenChange={handleAfterOpenChange}
             onClose={onClose}
-            closable={{ placement: 'end' }}
             destroyOnHidden
-            extra={
-                <Space>
+            footer={
+                <Flex justify="end" gap={8}>
+                    <Button onClick={onClose} disabled={saving}>Cancel</Button>
                     <Button
                         type="primary"
                         loading={saving}
@@ -124,7 +124,7 @@ export default function GameProfileSettingsDrawer({ open, account, profileId, on
                     >
                         Save
                     </Button>
-                </Space>
+                </Flex>
             }
         >
             {loading ? (

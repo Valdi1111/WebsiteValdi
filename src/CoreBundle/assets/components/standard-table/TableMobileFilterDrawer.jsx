@@ -37,7 +37,6 @@ export default function TableMobileFilterDrawer({
             placement="bottom"
             open={open}
             onClose={onClose}
-            closable={{ placement: 'end' }}
             destroyOnHidden
             styles={{
                 wrapper: {

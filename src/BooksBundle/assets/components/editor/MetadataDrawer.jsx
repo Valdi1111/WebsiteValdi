@@ -224,10 +224,13 @@ export default function MetadataDrawer({ open, onClose, onSaved }) {
         resizable={resizable}
         destroyOnHidden
         title={<Space><TagsOutlined/>Metadata</Space>}
-        extra={<Space>
-            <Tooltip title="Read the metadata again from the working copy"><Button icon={<ReloadOutlined/>} onClick={reload} disabled={loading || saving} aria-label="Reload"/></Tooltip>
+        extra={<Tooltip title="Read the metadata again from the working copy">
+            <Button icon={<ReloadOutlined/>} onClick={reload} disabled={loading || saving} aria-label="Reload"/>
+        </Tooltip>}
+        footer={<Flex justify="end" gap={8}>
+            <Button onClick={close} disabled={saving}>Cancel</Button>
             <Button type="primary" icon={<SaveOutlined/>} onClick={save} loading={saving} disabled={!metadata || loading}>Save</Button>
-        </Space>}
+        </Flex>}
     >
         {error && <Alert type="error" showIcon title="The metadata cannot be read" description={error}/>}
         {!error && (loading || !metadata)

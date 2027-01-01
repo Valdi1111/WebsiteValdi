@@ -7,6 +7,9 @@ import useCurrentUserLoader from "@CoreBundle/components/user/useCurrentUserLoad
 import { App, ConfigProvider } from "antd";
 import React from "react";
 
+// The cross of every drawer is on the right, as the one of a dialog and of a detail. By default antd has it before the title
+const DRAWER = { closable: { placement: 'end' } };
+
 export default function AppRoot({ children }) {
     const [theme, setTheme] = React.useState(localStorage.getItem(THEME) || Object.keys(THEMES)[0]);
     const currentUser = useCurrentUserLoader();
@@ -26,7 +29,7 @@ export default function AppRoot({ children }) {
 
     return <ThemeContext value={[theme, setTheme]}>
         <CurrentUserContext value={currentUser}>
-            <ConfigProvider theme={antdTheme}>
+            <ConfigProvider theme={antdTheme} drawer={DRAWER}>
                 <App>
                     {children}
                 </App>

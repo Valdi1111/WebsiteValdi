@@ -8,6 +8,7 @@ import { ANIME_STATUS_CATALOG } from "@AnimeBundle/components/list-anime/listAni
 import { firstRanges, MISSING_REASON_CATALOG, notFoundText } from "@AnimeBundle/components/season-folders/MissingEpisodes";
 import { CatalogTag } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
+import NameList from "@CoreBundle/components/selection/NameList";
 import SelectionBar from "@CoreBundle/components/selection/SelectionBar";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import useSelection from "@CoreBundle/components/selection/useSelection";
@@ -34,12 +35,14 @@ const outcomeText = row => row.outcome === "redownload" ? "Left out, its file wo
 /**
  * What "Download" does with the selected anime, asked before it starts
  *
+ * @param {Object[]} rows the anime with something to download
  * @param {ReturnType<typeof countEpisodes>} counts
  * @param {(again: boolean) => void} onAgainChange also the episodes whose file is gone
  */
-function DownloadQuestion({ counts, onAgainChange }) {
+function DownloadQuestion({ rows, counts, onAgainChange }) {
     return (
         <Flex vertical gap={12}>
+            {rows.length > 0 && <NameList items={rows} nameOf={row => row.name} />}
             {counts.neverDownloaded > 0 && (
                 <div>
                     {formatCount(counts.neverDownloaded, "episode")} never downloaded: looked for on the provider page of each
@@ -104,24 +107,29 @@ export default function MissingEpisodesCard({ operationPending }) {
         const { items } = selection;
         const counts = countEpisodes(items);
         let again = false;
+        const toDownload = () => items.filter(row => hasWork(row, again));
         const question = () => {
             const total = counts.neverDownloaded + counts.retried + (again ? counts.gone : 0);
-            return { title: `Download ${formatCount(total, "episode")}?`, okButtonProps: { disabled: total === 0 } };
+            return {
+                title: `Download ${formatCount(total, "episode")}?`,
+                okButtonProps: { disabled: total === 0 },
+                content: <DownloadQuestion
+                    rows={toDownload()}
+                    counts={counts}
+                    onAgainChange={checked => {
+                        again = checked;
+                        confirmation.update(question());
+                    }}
+                />,
+            };
         };
         const confirmation = modal.confirm({
             ...question(),
             icon: <ExclamationCircleFilled />,
             width: 520,
-            content: <DownloadQuestion
-                counts={counts}
-                onAgainChange={checked => {
-                    again = checked;
-                    confirmation.update(question());
-                }}
-            />,
             okText: "Download",
             onOk: () => run({
-                items: items.filter(row => hasWork(row, again)),
+                items: toDownload(),
                 atOnce: 1,
                 task: (row, isStopped) => downloadMissing(api, data.tracker, row.id, {
                     again,

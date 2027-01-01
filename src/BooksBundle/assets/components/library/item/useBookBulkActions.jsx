@@ -2,10 +2,13 @@ import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import useRefreshMetadata from "@BooksBundle/components/library/item/useRefreshMetadata";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import { BOOK_REQUESTS_AT_ONCE } from "@BooksBundle/constants";
+import NameList from "@CoreBundle/components/selection/NameList";
 import { formatCount } from "@CoreBundle/format-utils";
 import { CheckOutlined, DeleteOutlined, RedoOutlined, UndoOutlined } from "@ant-design/icons";
 import { Alert, Typography } from "antd";
 import React from "react";
+
+const nameOf = book => book.book_metadata?.title || book.url;
 
 /**
  * The actions on the selected books: mark as read and as unread, and for the admins Refresh metadata
@@ -34,7 +37,7 @@ export default function useBookBulkActions({ selection, run, reload }) {
         items,
         atOnce: BOOK_REQUESTS_AT_ONCE,
         noun: 'book',
-        nameOf: book => book.book_metadata?.title || book.url,
+        nameOf,
         ...action,
         onFinish: ({ done }) => {
             selection.finish(done.map(book => book.id));
@@ -92,7 +95,12 @@ export default function useBookBulkActions({ selection, run, reload }) {
                 key: 'refresh',
                 label: 'Refresh metadata',
                 icon: <RedoOutlined/>,
-                onClick: () => refreshMetadata(count, { books: items.map(book => book.id) }, selection.stop),
+                onClick: () => refreshMetadata(
+                    count,
+                    { books: items.map(book => book.id) },
+                    selection.stop,
+                    <NameList items={items} nameOf={nameOf}/>,
+                ),
             },
             { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: remove },
         );

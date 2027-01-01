@@ -1,5 +1,6 @@
 import { errorDetail } from "@CoreBundle/api-utils";
 import ReplaceLockedCheckbox from "@CoreBundle/components/metadata/ReplaceLockedCheckbox";
+import NameList from "@CoreBundle/components/selection/NameList";
 import { formatCount } from "@CoreBundle/format-utils";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import RemovalSummary from "@MangaBundle/components/shared/RemovalSummary";
@@ -14,6 +15,9 @@ const REFRESH_NOTES = {
     parts: 'A volume is read again from MangaBaka and from its file, a chapter from its file only.',
 };
 
+/** @param {Object} item a Series, or a Part of withFullNames() */
+const nameOf = item => item.title ?? item.full_name;
+
 /**
  * “Solo Leveling”, "2 series", "3 chapters"
  *
@@ -23,12 +27,18 @@ const REFRESH_NOTES = {
  */
 export function nameItems(kind, items) {
     if (items.length === 1) {
-        return `“${items[0].title ?? items[0].label}”`;
+        return `“${nameOf(items[0])}”`;
     }
     return kind === 'series' ? `${items.length.toLocaleString()} series` : formatCount(items.length, nounOf(items));
 }
 
 const idsOf = items => items.map(item => item.id);
+
+/** What a question says under its title, which has the name of one item and only the number of several */
+const withNames = (items, text) => <Flex vertical gap={12}>
+    {items.length > 1 && <NameList items={items} nameOf={nameOf}/>}
+    {text}
+</Flex>;
 
 /**
  * What can be done to series and to parts, one or several, in the library and in the page of a series: `mark` is for every
@@ -51,15 +61,18 @@ export default function useItemActions() {
     return React.useMemo(() => ({
         mark: (kind, items, read, onDone) => {
             const status = read ? 'read' : 'unread';
+            const name = nameItems(kind, items);
             modal.confirm({
-                title: `Mark ${nameItems(kind, items)} as ${status}?`,
-                content: `${kind === 'series' ? 'Every volume and chapter is marked. ' : ''}Your place in them is cleared.`,
+                title: `Mark ${name} as ${status}?`,
+                content: withNames(items, kind === 'series'
+                    ? 'Every volume and chapter is marked. Your place in them is cleared.'
+                    : `Your place in ${items.length === 1 ? 'it' : 'them'} is cleared.`),
                 okText: `Mark as ${status}`,
                 onOk: () => {
                     const request = api.withLoadingMessage({
                         key: 'manga-mark',
                         loadingContent: `Marking as ${status}...`,
-                        successContent: `Marked as ${status}`,
+                        successContent: `${name} marked as ${status}`,
                     });
                     const [markRead, markUnread] = kind === 'series'
                         ? [request.markSeriesRead, request.markSeriesUnread]
@@ -76,13 +89,13 @@ export default function useItemActions() {
                 modal.confirm({
                     title: `Delete ${name}?`,
                     width: 520,
-                    content: <RemovalSummary
+                    content: withNames(items, <RemovalSummary
                         removal={data}
                         onDisk={!items.every(isMissing)}
                         onFilesChange={checked => {
                             files = checked;
                         }}
-                    />,
+                    />),
                     okText: 'Delete',
                     okButtonProps: { danger: true },
                     focusable: { autoFocusButton: 'cancel' },
@@ -101,7 +114,7 @@ export default function useItemActions() {
             const name = nameItems(kind, items);
             modal.confirm({
                 title: `Ignore ${name}?`,
-                content: 'Hidden for every user, with a line in the .mangaignore on the disk. The files and the progress stay, and “Restore” in the list of what is ignored brings it back.',
+                content: withNames(items, 'Hidden for every user, with a line in the .mangaignore on the disk. The files and the progress stay, and “Restore” in the list of what is ignored brings it back.'),
                 okText: 'Ignore',
                 onOk: () => api.withLoadingMessage({
                     key: 'manga-ignore',
@@ -122,12 +135,12 @@ export default function useItemActions() {
             let replaceLocked = false;
             modal.confirm({
                 title: `Refresh the metadata of ${kind === 'library' ? 'the library' : nameItems(kind, items)}?`,
-                content: <Flex vertical gap={12}>
+                content: withNames(items, <>
                     {REFRESH_NOTES[kind]}
                     <ReplaceLockedCheckbox onChange={checked => {
                         replaceLocked = checked;
                     }}/>
-                </Flex>,
+                </>),
                 okText: 'Refresh',
                 onOk: () => start({ ...(kind === 'library' ? {} : { [kind]: idsOf(items) }), replace_locked: replaceLocked }),
             });
@@ -135,7 +148,7 @@ export default function useItemActions() {
         convert: (parts, start) => {
             modal.confirm({
                 title: `Convert ${nameItems('parts', parts)} to CBZ?`,
-                content: 'A .cbz with the same pages takes the place of each .cbr on the disk. The progress stays. It goes on in the background.',
+                content: withNames(parts, 'A .cbz with the same pages takes the place of each .cbr on the disk. The progress stays. It goes on in the background.'),
                 okText: 'Convert',
                 onOk: () => start(idsOf(parts)),
             });

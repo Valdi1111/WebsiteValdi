@@ -1,5 +1,6 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { useEditor } from "@BooksBundle/components/editor/EditorContext";
+import NameList from "@CoreBundle/components/selection/NameList";
 import { formatBytes } from "@CoreBundle/format-utils";
 import { CloseCircleFilled, CloudUploadOutlined, DeleteOutlined, WarningFilled } from "@ant-design/icons";
 import { Alert, App, Button, Flex, Input, Modal, Spin, Table, Typography, Upload, theme } from "antd";
@@ -464,6 +465,7 @@ function DeleteDialog({ paths, onClose, request }) {
             {check?.loading && <Spin size="small"/>}
             {check?.error && <Alert type="error" showIcon title={check.error}/>}
             {preview && <>
+                {preview.files.length > 1 && <NameList items={preview.files} nameOf={file => <Text code>{file}</Text>} keyOf={file => file}/>}
                 <Text>
                     {preview.files.length === 1 ? <Text code>{preview.files[0]}</Text> : `${preview.files.length} files`} leave
                     the book: the manifest, the spine, the guide, the landmarks and the cover no longer name {preview.files.length === 1 ? "it" : "them"}.

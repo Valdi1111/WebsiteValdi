@@ -418,7 +418,7 @@ The top of the page and the drawers "Edit" and "Match" are made of components th
   - **The cover** (`CoverPicker`) is one of MangaBaka, an uploaded image, or the automatic one (§5). A choice is saved at once, not with "Save".
 - **The menu of the series** (admins): "Match" (a search on MangaBaka, or the address of a series pasted there), "Refresh metadata", "Ignore" and "Delete".
 
-**What the two pages share** is in `components/shared/`. `useItemActions` asks the confirmation of each action, but not of "Leave out of the count" and "Count again", which are saved at once:
+**What the two pages share** is in `components/shared/`. `useItemActions` asks the confirmation of each action, but not of "Leave out of the count" and "Count again", which are saved at once. For several items the question has the first five names (`NameList` of the CoreBundle). When another part of the series has the same label, the name has the file too (`withFullNames()`), so that it says which one of two doubled chapters goes.
 
 - **"Delete"** says how many parts go, how large they are and how many users have a progress there. "Also delete the files from the disk" is not checked at first. Without it the parts get a line in the `.mangaignore`. The checkbox is not there when everything is already gone from the disk. For a series it says that the whole folder goes, and how many files in it the site does not list.
 - **"Ignore"** also writes the `.mangaignore`, but the progress stays.

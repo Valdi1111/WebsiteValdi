@@ -1,6 +1,6 @@
 /**
  * Reformat (README §6.14): the text of a file with its markup indented again, as Sigil's "Reformat". The formatters
- * are those the editor plan chose:
+ * are:
  * - XHTML and HTML pages: js-beautify's HTML printer, which keeps the syntax of each tag (self-closed tags stay XML,
  *   unlike Prettier's HTML printer);
  * - style sheets: js-beautify's CSS printer;

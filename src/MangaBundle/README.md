@@ -128,7 +128,7 @@ The old row is the one that stays, so its id and its address (`/parts/12`) stay 
 
 ### Converting `.cbr` files
 
-"Convert to CBZ" (`PartConverter`, `CbrConverter`) runs on the `library_async` worker, one part for each message, so the other tasks of the worker get their turn.
+"Convert to CBZ" (`PartConverter`, `CbrConverter`) runs on the `library_async` worker, one part for each message, so the other tasks of the worker get their turn. A RAR archive is converted and not read as it is, because reading it would start a process for each page, which is slow with solid archives. The PHP extension for RAR is not in the repository that PHP 8.5 comes from (December 2026): it would have to be compiled on the server, again for each version of PHP.
 
 1. `unrar` extracts the archive in a temporary folder, which is removed at the end. It has 10 minutes.
 2. The images go in a new `.cbz`, in natural order and without compression, with `ComicInfo.xml` if there is one. **An archive that holds anything else is not converted:** another archive, a PDF or an image the site does not read (`.bmp`, `.tif`, `.jxl`...) would be lost with the `.cbr`. The error names the first one. Only these are left out without a word: hidden files, `__MACOSX`, `Thumbs.db`, `desktop.ini`, and texts up to 64 KB (`.txt`, `.nfo`, `.url`, `.sfv`).

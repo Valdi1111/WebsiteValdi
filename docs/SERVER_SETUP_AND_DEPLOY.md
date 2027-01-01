@@ -56,6 +56,8 @@ What it interactively configures:
 6. **Project permissions:** sets `owner:www-data`, enables the `setgid` bit (`g+s`) on directories, and configures **default POSIX ACLs** (`setfacl`) on the project root so new files created by PHP/Symfony or the user keep `rwX` permissions.
 7. **Final summary & WSL notes:** prints the `MERCURE_*` environment variables to add to `.env.local` and, when running inside WSL, prints `netsh portproxy` / `.wslconfig` instructions for Windows.
 
+**PHP-FPM processes.** The script keeps the limit of the package (`pm.max_children = 5`). On a Raspberry Pi do not raise it when pages wait: making images keeps the processor busy, and more of them at once slow down everything else. Move the work to a worker instead.
+
 ### 2.3 Install Node.js
 The frontend build (Webpack Encore 7 and Babel 8) needs Node.js 22 (22.18 or later) or 24 (24.11 or later). CI and the Docker setup use Node.js 24.
 
@@ -134,6 +136,12 @@ The script ([`scripts/setup-supervisor.sh`](../scripts/setup-supervisor.sh)):
 6. creates `var/log` if missing, then runs `supervisorctl reread`, `update` and `status`.
 
 It can be run again at any time: unchanged settings produce the same file. `--output FILE` only renders the configuration into `FILE` (no root needed), useful to review it.
+
+**Locks in `/tmp`.** The site and the workers share their locks through files in `/tmp` (`LOCK_DSN=flock`), so the services of PHP-FPM and Supervisor must not have a `/tmp` of their own. Both must answer `PrivateTmp=no`, else the locks protect nothing between the site and the workers:
+
+```bash
+systemctl show php8.5-fpm supervisor -p Id -p PrivateTmp
+```
 
 **Program list** — one line per program, `type|name|queue|options|numprocs`:
 

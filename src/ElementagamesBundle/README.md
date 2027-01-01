@@ -91,6 +91,7 @@ Verified behaviour (live, December 2026):
 Re-login safety: a login ends the session of its passport on any other device, so a re-login must not reach another stored account by mistake.
 - A re-login typed with the email of another account of the same user is refused before any call ("use Re-login on that account").
 - A re-login that still lands on another stored passport (its email changed meanwhile) is refused as not matching, but that other account keeps the new session, so it is not left with a dead one. The account being re-logged is left unchanged.
+- The game stays open: a login from the server did not close the session of the game client, and Elementa sent no email (2026-12-18).
 
 Account ownership is checked by the shared `GamesBundle\Security\GameAccountOwnerVoter` (`GAME_ACCOUNT_OWNER`); profile routes also check that the profile belongs to the account.
 
@@ -118,6 +119,7 @@ The Silver Palace code page (`silverpalace.elementagames.com/special/gift/`) cal
 - `created_at` carries no timezone: it is the gift site's clock, UTC+8 for every server (a Europe role's history matches the in-game mail, which is in UTC+8; reported by the user, 2026-12-19). `GiftRedemption` reads it as UTC+8 (`GiftRedemption::TIMEZONE`; an impossible or missing time gives null), the endpoint sends it with its offset, and the page shows it in the viewer's local time, with the UTC+8 time of the in-game mail on hover.
 - The game service declares the capability (`HasCodeRedeemInterface`); the profile JSON exposes it as `supports_code_redeem`, which adds the "Redeem Codes" action (shared `profileActions` of the provider descriptor) to the profile card. The page is the `CodesPage` that the providers share ([GamesBundle](../GamesBundle/README.md)), with `RedemptionHistory` below the form. It also takes `?code=XXXX` to prefill the field, like the official page.
 - Codes are redeemed only on request: there is no automatic redemption, and nothing is stored on the site (the history is read from Elementa).
+- `gift/history` adds no row to the login history of the account. `gift/exchange` was not checked.
 
 ### Session keep-alive (`SessionKeepAliveMessage`, `ElementagamesSessionKeepAliveService`)
 
@@ -150,7 +152,7 @@ Produced by [silver-palace-exporter](https://github.com/an2nin/silver-palace-exp
 | Banner | keyed by pool id (`1001`, `1002`, `2001`, `3001`, `4001`, possibly `unknown`): `name` (the `pool_type_name` of its records, may be null), `updated_at`, `last_download_complete`, `count`, `records` |
 | Record | the game server's row, unchanged (extra keys may appear): `item_type_name` (e.g. `Character`), `item_name`, `level`, `pool_type_name`, `date` (`Y-m-d H:i:s`, server clock, no offset). No record id. **Newest first**; every pull of a 10-pull shares one `date` |
 
-`level`: 0 = 3★, 1 = 4★, 2 = 4★ rate-up, 3 = 5★, 4 = 5★ rate-up. About 6 months of history are available.
+`level`: 0 = 3★, 1 = 4★, 2 = 4★ rate-up, 3 = 5★, 4 = 5★ rate-up. About 6 months of history are available. New pulls are reported to appear there about one hour later (not checked).
 
 ### Banners and pity rules
 
@@ -324,7 +326,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 ### Deployment
 
 1. Run the migrations, then `bin/console cache:pool:clear core.security_hierarchy.cache` (done by `website-deploy.sh`) and grant `ROLE_USER_ELEMENTAGAMES` to the users who need the tab.
-2. Supervisor: the `games` and `games-pulls` workers read the `elementagames` and `elementagames_pulls` queues, and the `all` scheduler runs the `elementagames` schedule ([`scripts/supervisor/programs.list`](../../scripts/supervisor/programs.list)); run `sudo scripts/setup-supervisor.sh` again when their lines change (see [Configure Supervisor Services](../../docs/SERVER_SETUP_AND_DEPLOY.md#27-configure-supervisor-services)). Without an `elementagames_pulls` consumer an import stays queued and blocks new imports of the profile for one hour (in development: `bin/console messenger:consume elementagames_pulls -vv`).
+2. Supervisor: the `games` and `games-pulls` workers read the `elementagames` and `elementagames_pulls` queues, and the `all` scheduler runs the `elementagames` schedule ([`scripts/supervisor/programs.list`](../../scripts/supervisor/programs.list)); run `sudo scripts/setup-supervisor.sh` again when their lines change (see [Configure Supervisor Services](../../docs/SERVER_SETUP_AND_DEPLOY.md#27-configure-supervisor-services)). Without an `elementagames_pulls` consumer an import stays queued, and blocks new imports of the profile until it is closed after 5 minutes (in development: `bin/console messenger:consume elementagames_pulls -vv`).
 3. `bin/console elementagames:task session_keep_alive` queues the keep-alive by hand (`--list` shows the schedule, `--sync` runs it in the command).
 4. Run `php bin/console elementagames:sp-catalog:update` once to build the item catalog; the daily `catalog_update` task (06:00) keeps it up to date afterwards. `php bin/console app:pulls:warmup-icons --game=sp` generates the images of the stored pulls ahead of time.
 
@@ -338,7 +340,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 | Captcha solved by the user in an iframe | The site never solves or bypasses the captcha: the same widget as the official page runs in the user's browser, and only its ticket is forwarded. |
 | One device id per account, reused | Matches what HoYoverse does with its device id: one recognisable entry in the trusted devices, and re-logins without captcha. |
 | Redemption history read live, nothing stored | Elementa keeps the full history of the role from every source; a local copy would only miss the codes redeemed elsewhere. |
-| Weekly keep-alive, profiles synced by hand | `fetchCurrentToken` is the only call that extends the session and it leaves a login history row; the role list (which does not) is enough for profiles and runs only when asked. |
+| Weekly keep-alive, profiles synced by hand | `fetchCurrentToken` is the only call known to extend the session and it leaves a login history row; the role list (which does not) is enough for profiles and runs only when asked. |
 | Re-login check on `passportId` | The email can change; the passport id is the account identity. |
 | No avatar image | The role list carries an 8-digit `avatarKey` and an empty `headImg`: the profile card shows the game's icon instead, `SilverPalaceService::GAME_ICON`. It is the official site's favicon, linked like Endfield's icon and never copied into the project: a 68×68 JPEG served as `image/x-icon`, which browsers show anyway. The sync stores it, so a profile synced before it existed gets it at its next sync. |
 | Pull tracker fed by file imports only | The gacha history page of the game needs a link signed by the game client; only a tool reading it on the player's machine (silver-palace-exporter, or our PowerShell script) can export it. |

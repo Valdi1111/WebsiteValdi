@@ -82,7 +82,7 @@ Game rules behind the table:
 - **Points Gift**: a bonus earned with every tenth cumulative roll (A character 20%, A Arc 80%). It is not a roll; limited boards share its progress.
 - **Slumberland**: landing on that tile starts a chase whose reward (30 Warp Pieces) is not a roll; the tile itself is reached with a normal 1-6 roll.
 - S items (Solid Dice, Warp Pieces, liveries) never reset pity: only an S character does.
-- **Arc Research Program** (Miracle Box): Arcs are bought in "Limited Issues" of 10; an S is guaranteed every 60 Arcs (the featured S every 80) and an A or better every 10. Pity, featured guarantee included, is shared by all issues. Each issue's S Arcs are its featured (rate-up) Arc and 5 standard ones; a limited Arc is never a non-featured S of another issue.
+- **Arc Research Program** (Miracle Box): Arcs are bought in "Limited Issues" of 10; an S is guaranteed every 60 Arcs (the featured S every 80) and an A or better every 10. Pity, featured guarantee included, is shared by all issues. Each issue's S Arcs are its featured (rate-up) Arc and 5 standard ones; a limited Arc is never a non-featured S of another issue. The featured Arc has 25% of the chance of an S, so another S is not a lost 50/50.
 
 Implementation:
 - `Service/Pull/PerfectworldPullStatsCalculator` produces the same JSON as the other providers' pull repositories, plus `pull_label`/`pull_singular_label` per banner and `roll_label` per row (see the shared fields in the [GamesBundle guide](../GamesBundle/README.md#2-frontend-assets)).
@@ -188,7 +188,7 @@ Shared feature (design and rules in [GamesBundle § 4.1](../GamesBundle/README.m
 ### Deployment
 
 1. Run the migrations, then `bin/console cache:pool:clear core.security_hierarchy.cache` (done by `website-deploy.sh`) and grant `ROLE_USER_PERFECTWORLD` to the users who need the tab.
-2. Supervisor: the `games` and `games-pulls` workers read the `perfectworld` and `perfectworld_pulls` queues, and the `all` scheduler runs the `perfectworld` schedule ([`scripts/supervisor/programs.list`](../../scripts/supervisor/programs.list)); run `sudo scripts/setup-supervisor.sh` again when their lines change (see [Configure Supervisor Services](../../docs/SERVER_SETUP_AND_DEPLOY.md#27-configure-supervisor-services)). Without a `perfectworld_pulls` consumer an import stays queued and blocks new imports for one hour (in development: `bin/console messenger:consume perfectworld_pulls -vv`).
+2. Supervisor: the `games` and `games-pulls` workers read the `perfectworld` and `perfectworld_pulls` queues, and the `all` scheduler runs the `perfectworld` schedule ([`scripts/supervisor/programs.list`](../../scripts/supervisor/programs.list)); run `sudo scripts/setup-supervisor.sh` again when their lines change (see [Configure Supervisor Services](../../docs/SERVER_SETUP_AND_DEPLOY.md#27-configure-supervisor-services)). Without a `perfectworld_pulls` consumer an import stays queued, and blocks new imports until it is closed after 5 minutes (in development: `bin/console messenger:consume perfectworld_pulls -vv`).
 3. Run `bin/console perfectworld:nte-catalog:update` once to build the catalog; the daily task keeps it up to date afterwards. `bin/console perfectworld:task catalog_update` queues that daily task by hand (`--list` shows the schedule).
 
 ---

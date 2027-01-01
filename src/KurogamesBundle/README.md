@@ -125,6 +125,7 @@ Exception messages and logs never contain passwords, tokens, record ids or respo
   - A captcha asked again keeps the same session; any other refusal closes it; an outage keeps it, so the user can try again.
 - **Frontend**: `AddAccountDrawer` (shared `useLoginWizard` with `CredentialsStep` and `CaptchaStep`), email and password only. There is no token paste flow.
 - **Not covered**: accounts linked only to Google, Apple, Steam or PSN, without a Kuro password.
+- **The game stays open**: a login from the site and the renewals of the auto token did not close the running game client, and Kuro sent no email (2026-11-28).
 
 ### 2.4 Profile sync (`Service/KurogamesProfileSyncService`)
 
@@ -295,6 +296,7 @@ The import drawer (`ConveneUrlImportDrawer`, entry "Import via PowerShell" of th
 - **`Client.log` is obfuscated**: each byte is XORed with `0xA5` when its value is odd and with `0xEF` when it is even. The file is decoded (in C#, about 11 MB) only when the decoded first bytes are the UTF-8 BOM; it is opened with shared access, since the game keeps it open.
 - **Result**: the **last** link of the file, printed with the record id masked and copied to the clipboard (`-NoClipboard` writes it to the output instead). The age of the link is read from the time of its log line: at 60 minutes or more the script warns that it has probably expired.
 - Written for Windows PowerShell 5.1 (C# 5, ASCII only); everything runs in a child scope, so nothing leaks into the session of the user. Its URL pattern is the one `ConveneUrl` accepts (`PublicPowershellScriptControllerTest`).
+- **Written from scratch**: the import script of wuwatracker.com is under GPL-3.0, so do not copy code from it.
 
 ### 4.5 Backup import (`Service/Pull/Importer/WuwatrackerExportImporter`)
 
@@ -513,6 +515,7 @@ Every route but the PowerShell script needs `ROLE_USER_KUROGAMES`; `{account}` r
 - **Record id in the cache**: the pasted URL sits in `kurogames.pull_import_status.cache` (filesystem) until its operation ends, at most one hour: about half a minute when a worker is running.
 - **Concurrent first logins**: the recovery after the unique violation (entity manager reset, row re-read) is covered with mocks only, the suite has no database.
 - **Weekly challenges maximum** (3) and the **names of the banner types 8–13** are unverified.
+- **Reset while the game is closed**: nobody has checked that `Liveness` and `WeeklyInstCount` go back to their start value at the reset when the player does not open the game. If they do not, that player gets no reminder.
 - **Waveplate Crystals** are read but not shown.
 - **Code notification keys and session-lost markers** live in a cache pool (§ 3.3).
 - **nanoka and irminsul.gg** are fan sites: if one disappears, stored names and cached images keep working, and the catalog stays at its last build.

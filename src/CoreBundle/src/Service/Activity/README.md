@@ -37,6 +37,8 @@ An operation that can wait behind itself, as two pastes do, has a key for each r
 
 A new site is a new case of `ActivitySite`, whose value is the one of its host and of its role (`ROLE_ADMIN_MANGA`).
 
+An operation whose answer is part of a dialog stays in the web request and is not in the panel: the library check, the season folders and the relink of the anime, and the reading of the page in "Add download".
+
 When a library is deleted, call `ActivityLog::forgetLibrary()`. Its runs leave the panel, and what the worker still saves of them is left out: it can be at work on one, and nothing would end its row.
 
 **In the pages**, the two providers go around `PageLayout`, whose header has the icon. A layout without them, or a user who is not an admin, has no icon. The readers have no layout, so they open no connection.

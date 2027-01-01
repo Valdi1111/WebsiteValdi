@@ -12,6 +12,14 @@ What a series is about (description, authors, genres, status...) comes from [Man
 
 **How late it can be.** The CDN of MangaBaka keeps an answer for up to 7 days, so a text corrected there can take that long.
 
+**The other sources** were tried on 2026-12-28, and none is complete down to the chapter:
+
+| Source | What is missing |
+| :--- | :--- |
+| Kitsu | It names the chapters only "Chapter 1", "Chapter 2" |
+| MangaDex | Titles for some chapters only, written by who uploads them (40 of 201 in one series), and few covers |
+| MangaUpdates | It is already a source of MangaBaka. It counts fewer chapters (in 28 series of 33), has nothing on the volumes, and its covers are 400 px wide at most |
+
 ## 2. The row of a series
 
 Each site has its own tables and its own update: `SeriesMetadata` for the series of the manga, `ShelfMetadata` for the shelves of the books and `ShelfPart` for their sub-folders. The parts below are common:

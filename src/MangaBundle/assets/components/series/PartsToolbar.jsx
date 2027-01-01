@@ -1,4 +1,5 @@
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
+import Hint from "@CoreBundle/components/Hint";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { formatCount } from "@CoreBundle/format-utils";
 import { isMissing, isNotice } from "@MangaBundle/utils/parts";
@@ -47,18 +48,19 @@ export default function PartsToolbar({ series, view, onView, ignoredCount, onIgn
             {[volumes > 0 && formatCount(volumes, 'volume'), chapters > 0 && formatCount(chapters, 'chapter')].filter(Boolean).join(', ')}
         </Typography.Text>
         {missing.length > 0 && <Tag color="red" icon={<DeleteOutlined aria-label="Not on the disk"/>} title="Not on the disk" style={{ marginInlineEnd: 0 }}>{textOf(missing.length, 'missing')}</Tag>}
-        {doublesCount > 0 && <Button
-            size="small"
-            color="orange"
-            variant={onlyDoubles ? 'solid' : 'filled'}
-            icon={<CopyOutlined/>}
-            onClick={onDoubles}
-            title={onlyDoubles ? 'Show every part' : 'In more than one file: show only these'}
-            aria-label={`${doublesCount.toLocaleString()} doubled`}
-            aria-pressed={onlyDoubles}
-        >
-            {textOf(doublesCount, 'doubled')}
-        </Button>}
+        {doublesCount > 0 && <Hint title={onlyDoubles ? 'Show every part' : 'In more than one file: show only these'}>
+            <Button
+                size="small"
+                color="orange"
+                variant={onlyDoubles ? 'solid' : 'filled'}
+                icon={<CopyOutlined/>}
+                onClick={onDoubles}
+                aria-label={`${doublesCount.toLocaleString()} doubled`}
+                aria-pressed={onlyDoubles}
+            >
+                {textOf(doublesCount, 'doubled')}
+            </Button>
+        </Hint>}
         {uncounted > 0 && <Typography.Text type="secondary" title="Left out of the count"><MinusCircleOutlined aria-label="Left out of the count"/> {textOf(uncounted, 'not counted')}</Typography.Text>}
         {ignoredCount > 0 && <Button
             size="small"

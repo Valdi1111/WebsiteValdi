@@ -1,5 +1,6 @@
 import BookPercentage from "@BooksBundle/components/books/displays/BookPercentage";
 import { useBook } from "@BooksBundle/components/books/BookContext";
+import Hint from "@CoreBundle/components/Hint";
 import { Button, InputNumber, Popover, Space, Typography } from "antd";
 import React from "react";
 
@@ -30,7 +31,7 @@ export default function BookLocation() {
         }
     };
 
-    return <Popover
+    return <Hint title={open ? null : "Go to page"}><Popover
         open={open}
         onOpenChange={opened => {
             typedRef.current = page;
@@ -65,7 +66,7 @@ export default function BookLocation() {
             <Button type="primary" onClick={go}>Go</Button>
         </Space.Compact>}
     >
-        <Button type="text" size="small" disabled={!ready} title="Go to page" style={{ maxWidth: '100%' }}>
+        <Button type="text" size="small" disabled={!ready} style={{ maxWidth: '100%' }}>
             <Typography.Text
                 id="book-location"
                 ellipsis
@@ -76,5 +77,5 @@ export default function BookLocation() {
                 {page} of {location.total} · <BookPercentage/>
             </Typography.Text>
         </Button>
-    </Popover>;
+    </Popover></Hint>;
 }

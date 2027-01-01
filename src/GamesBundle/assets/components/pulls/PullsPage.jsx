@@ -11,6 +11,7 @@ import PullsBannerCard from "@GamesBundle/components/pulls/PullsBannerCard";
 import PullsMonthlyChart from "@GamesBundle/components/pulls/PullsMonthlyChart";
 import PullsBannerDetail from "@GamesBundle/components/pulls/PullsBannerDetail";
 import PullsShareDrawer from "@GamesBundle/components/pulls/PullsShareDrawer";
+import Hint from "@CoreBundle/components/Hint";
 import SpinComponent from "@CoreBundle/components/SpinComponent";
 import {
     SyncOutlined,
@@ -53,6 +54,7 @@ export default function PullsPage() {
 
     // null = Overview landing page, string = selected banner key for detail view
     const [selectedBannerKey, setSelectedBannerKey] = useState(null);
+    const [shareMenuOpen, setShareMenuOpen] = useState(false);
 
     // Detail view state
     const [loadingDetail, setLoadingDetail] = useState(false);
@@ -385,9 +387,11 @@ export default function PullsPage() {
 
                 {/* One menu, so that the buttons stay on one row on a phone */}
                 {banners.some((b) => b.total_pulls > 0) && (
-                    <Dropdown menu={{ items: shareMenuItems }} trigger={["click"]}>
-                        <Button icon={<ShareAltOutlined />} aria-label="Share or export" title="Share or export" />
-                    </Dropdown>
+                    <Hint title={shareMenuOpen ? null : "Share or export"}>
+                        <Dropdown menu={{ items: shareMenuItems }} trigger={["click"]} onOpenChange={setShareMenuOpen}>
+                            <Button icon={<ShareAltOutlined />} aria-label="Share or export" />
+                        </Dropdown>
+                    </Hint>
                 )}
 
                 {/* Icon-only, on desktop too. A tap opens the tooltip and runs the action at once */}

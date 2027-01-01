@@ -1,3 +1,4 @@
+import Hint from "@CoreBundle/components/Hint";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import {
     FIT_BOTH, FIT_HEIGHT, FIT_WIDTH, NO_LIMIT, PAGE_LIMIT, STRIP_WIDTH,
@@ -144,14 +145,15 @@ export default function ReaderSettings({ children }) {
     const isMobile = useIsMobile();
 
     return <>
-        <Button
-            icon={<SettingOutlined/>}
-            title="Settings"
-            aria-label="Settings"
-            // Without the focus, which comes back when the drawer closes: the space bar would open it again
-            onMouseDown={event => event.preventDefault()}
-            onClick={() => setOpen(true)}
-        />
+        <Hint title={open ? null : "Settings"}>
+            <Button
+                icon={<SettingOutlined/>}
+                aria-label="Settings"
+                // Without the focus, which comes back when the drawer closes: the space bar would open it again
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => setOpen(true)}
+            />
+        </Hint>
         <Drawer
             title="Settings"
             placement="right"

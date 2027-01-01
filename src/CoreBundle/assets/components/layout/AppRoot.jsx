@@ -12,7 +12,7 @@ export default function AppRoot({ children }) {
     const currentUser = useCurrentUserLoader();
     const isMobile = useIsMobile();
     const antdTheme = React.useMemo(
-        () => ({ algorithm: THEMES[theme].antd, components: isMobile ? PHONE_COMPONENTS : undefined }),
+        () => ({ algorithm: THEMES[theme].antd, components: { ...THEMES[theme].components, ...(isMobile && PHONE_COMPONENTS) } }),
         [theme, isMobile]
     );
 

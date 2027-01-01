@@ -1,3 +1,4 @@
+import Hint from "@CoreBundle/components/Hint";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { VerticalAlignTopOutlined } from "@ant-design/icons";
 import { Button } from "antd";
@@ -8,7 +9,7 @@ import React from "react";
 const keepFocus = event => event.preventDefault();
 
 /** @param {string} [label] for a button with only an icon */
-export const BarButton = ({ label, ...props }) => <Button title={label} aria-label={label} onMouseDown={keepFocus} {...props}/>;
+export const BarButton = ({ label, ...props }) => <Hint title={label}><Button aria-label={label} onMouseDown={keepFocus} {...props}/></Hint>;
 
 /** @returns {(id: number) => void} opens another part in the reader */
 export function useOpenPart() {

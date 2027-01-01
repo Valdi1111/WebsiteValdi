@@ -1,6 +1,7 @@
 import BookCard from "@BooksBundle/components/library/item/BookCard";
 import { CardGrid } from "@BooksBundle/components/library/list/BookGrid";
 import { SectionAbout, SectionFacts } from "@BooksBundle/components/library/shelves/ShelfSection";
+import Hint from "@CoreBundle/components/Hint";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { CaretRightOutlined, FolderOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Dropdown, Flex, Grid, Tag, theme as antdTheme, Typography } from "antd";
@@ -101,17 +102,12 @@ export default function BookGroupSections({ ref, groups, label, shelf = null, ex
 
     return <Flex vertical gap={20}>
         {groups.length > 1 && !isMobile && <Flex gap={6} wrap>
-            {groups.map(group => <Button
-                key={group.folder}
-                size="small"
-                shape="round"
-                title={label(group)}
-                onClick={() => jump(group.folder)}
-                style={{ maxWidth: '100%' }}
-            >
-                <span style={ELLIPSIS}>{label(group)}</span>
-                <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>{group.books.length}</Typography.Text>
-            </Button>)}
+            {groups.map(group => <Hint key={group.folder} title={label(group)}>
+                <Button size="small" shape="round" onClick={() => jump(group.folder)} style={{ maxWidth: '100%' }}>
+                    <span style={ELLIPSIS}>{label(group)}</span>
+                    <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>{group.books.length}</Typography.Text>
+                </Button>
+            </Hint>)}
         </Flex>}
         {groups.map(group => {
             const isFolded = folded[group.folder] === true;

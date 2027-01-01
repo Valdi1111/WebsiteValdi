@@ -1,3 +1,4 @@
+import Hint from "@CoreBundle/components/Hint";
 import { useLibraries, useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import useManageLibrariesItem from "@CoreBundle/components/libraries/useManageLibrariesItem";
 import { DatabaseOutlined, DownOutlined } from "@ant-design/icons";
@@ -17,16 +18,22 @@ export default function LibrarySelector() {
     const navigate = useNavigate();
     const isMobile = Grid.useBreakpoint().sm === false;
     const manageItem = useManageLibrariesItem();
+    const [open, setOpen] = React.useState(false);
 
     if (!libraries || libraries.length < 2) {
         return null;
     }
     const name = libraries.find(library => library.id === libraryId)?.name ?? '';
 
-    return <Dropdown
+    return <Hint title={open ? null : name} placement="bottom"><Dropdown
         trigger={['click']}
         placement="bottomRight"
-        onOpenChange={open => open && reload()}
+        onOpenChange={next => {
+            setOpen(next);
+            if (next) {
+                reload();
+            }
+        }}
         menu={{
             selectable: true,
             selectedKeys: [`library-${libraryId}`],
@@ -48,11 +55,10 @@ export default function LibrarySelector() {
             type="text"
             icon={<DatabaseOutlined/>}
             aria-label={`Library: ${name}`}
-            title={name}
             style={{ marginInlineEnd: isMobile ? 4 : 12, ...(isMobile ? { paddingInline: 6 } : {}) }}
         >
             {!isMobile && <Typography.Text ellipsis style={{ maxWidth: 180 }}>{name}</Typography.Text>}
             <DownOutlined style={{ fontSize: 10 }}/>
         </Button>
-    </Dropdown>;
+    </Dropdown></Hint>;
 }

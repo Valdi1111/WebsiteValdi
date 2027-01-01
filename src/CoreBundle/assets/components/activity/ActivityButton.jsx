@@ -1,6 +1,7 @@
 import { hasTrouble, isActive } from "@CoreBundle/components/activity/activities";
 import ActivityPanel from "@CoreBundle/components/activity/ActivityPanel";
 import { ActivityContext } from "@CoreBundle/components/activity/ActivityProvider";
+import Hint from "@CoreBundle/components/Hint";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { LoadingOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { Badge, Button, Popover, theme as antdTheme } from "antd";
@@ -42,7 +43,7 @@ function SiteActivityButton({ site, activities, refresh }) {
     };
     const label = ['Activity', count > 0 && `${count} in progress`, isNew && 'something went wrong'].filter(Boolean).join(', ');
 
-    return <Popover
+    return <Hint title={open ? null : label} placement="bottom"><Popover
         trigger="click"
         // On a phone it takes the whole width: only the centered placement is moved back inside the screen
         placement={isMobile ? 'bottom' : 'bottomRight'}
@@ -63,8 +64,7 @@ function SiteActivityButton({ site, activities, refresh }) {
                 {count > 0 && <LoadingOutlined style={{ position: 'absolute', inset: 1, fontSize: 28, color: colorPrimary }}/>}
             </>}
             aria-label={label}
-            title={label}
             style={{ flexShrink: 0, marginInlineEnd: isMobile ? 4 : 12 }}
         />
-    </Popover>;
+    </Popover></Hint>;
 }

@@ -43,7 +43,7 @@ Supported features for each game are declared through **Capability Interfaces**:
 #### HoYoverse-Specific Interfaces (`App\HoyoverseBundle\Model\Game\*`)
 | Interface | Associated Trait | Fields / Flags Exposed by Normalizer | Purpose / Enabled Feature |
 | :--- | :--- | :--- | :--- |
-| `HasHoyolabCheckInInterface` | `HoyolabCheckInTrait` *(in `GameService`)* | `hoyolabCheckIn`, `hoyolabMissedCheckIn` | The game supports HoYoLAB daily check-in (`info`, `home`, `sign`), enabling **Auto Check-In** and **Missed Check-In**. |
+| `HasHoyolabCheckInInterface` | `HoyolabCheckInTrait` *(in `GameService`)* | `webCheckIn`, `webMissedCheckIn` | The game supports HoYoLAB daily check-in (`info`, `home`, `sign`), enabling **Auto Check-In** and **Missed Check-In**. |
 | `HasCodeRedemptionInterface` | `CodeRedemptionTrait` | `codeRedeem` | The game has a public promo code source (`api.ennead.cc`). When implemented alone (*HI3*, *ToT*), sends notifications for **manual in-game redemption**. The profile JSON has `has_web_redemption`, so that the setting is shown as a notification for these games. |
 | `HasAutoCodeRedemptionInterface` | `AutoCodeRedemptionTrait` | `codeRedeem` | Extends `HasCodeRedemptionInterface`: the game exposes `webExchangeCdkeyRisk` (*GI*, *HSR*, *ZZZ*), enabling **automatic API code redemption**. |
 | `HasExpeditionsInterface` | `NotesTrait` | `expeditionsCheck` | The game includes expeditions/assignments in Real-Time Notes (*GI*, *HSR*), enabling **Expeditions Reminder**. |
@@ -115,12 +115,12 @@ What HoYoLAB answers when neither `ltoken_v2` nor `cookie_token_v2` is valid (me
 
 Two scheduled tasks ensure no HoYoLAB daily check-in is missed:
 
-1. **Auto Check-In (`HoyolabCheckInBatchMessage`)** — Schedule: `0 20 * * *`
-   - Queries the `info` endpoint to check whether today's check-in has already been claimed for each profile with `hoyolabCheckIn = true`.
+1. **Auto Check-In (`WebCheckInBatchMessage`)** — Schedule: `0 20 * * *`
+   - Queries the `info` endpoint to check whether today's check-in has already been claimed for each profile with `webCheckIn = true`.
    - Reads the rewards of the month from `home` (e.g. *Primogems x20*), then sends the `sign` request if today's reward is unclaimed.
    - The result goes in one message with the other games of the user, when the last check-in has ended: the reward and the monthly check-in total, or "already claimed" for a reward claimed before. A user who chose "Only problems" in "Notifications" gets the message only for a problem. See the design notes of the GamesBundle (`CheckInSummaries`).
-2. **Missed Check-In (`HoyolabMissedCheckInBatchMessage`)** — Schedule: `0 14 * * *`
-   - For profiles with `hoyolabMissedCheckIn = true`, runs the same check-in at midday: a reward still unclaimed (auto check-in disabled or failed) is **claimed** and notified, in one message for all the games; an already claimed one sends nothing. It is not a reminder: nothing is left for the player to do, except after a captcha (below) or when Messenger gives up the check-in. The message of both tasks then says "the check-in failed, claim it by hand" for that game.
+2. **Missed Check-In (`WebMissedCheckInBatchMessage`)** — Schedule: `0 14 * * *`
+   - For profiles with `webMissedCheckIn = true`, runs the same check-in at midday: a reward still unclaimed (auto check-in disabled or failed) is **claimed** and notified, in one message for all the games; an already claimed one sends nothing. It is not a reminder: nothing is left for the player to do, except after a captcha (below) or when Messenger gives up the check-in. The message of both tasks then says "the check-in failed, claim it by hand" for that game.
 
 **Captcha on `sign`**: HoYoLAB can answer the claim with `retcode 0` / `OK` and a GeeTest challenge instead of the reward: `data.gt_result` with `is_risk: true` and a non-zero `risk_code` (`5001`, `5003`), or the older flat `data.risk_code` (`375`). Nothing was claimed: `signIn()` throws `SignInRiskException`, and the message of both tasks says "captcha, claim it by hand on HoYoLAB" for that game. A check-in run by hand for one profile notifies a red **Daily Check-In Failed**. The handler returns normally: a Messenger retry would call `sign` again within a minute and meet the captcha again. When enabled, the missed check-in task tries once more at its own time (and notifies again if the captcha comes back).
 
@@ -448,7 +448,7 @@ The gacha logs say neither which banner (phase) a pull belongs to nor whether an
   - **Nothing is written,** and pity never reads the flag. "UP" shows on S cards and on S and A rows.
 - **Outcome of an S (`outcome`):** the S rows of the limited banners say whether the S was a win, a loss or a guarantee (GamesBundle § 2), from the flags above. In Genshin, a rate-up character given by Capturing Radiance reads as a win, because the records do not tell it apart, and the weapon banner looks at its two rate-up weapons, not at the one chosen with the Epitomized Path.
 - **Per-phase breakdown:** with a lookup, the limited banners add `pools` (GamesBundle § 2): one entry per phase with its label (`<version> · <title> · <S rate-ups>`, names as in the records), pulls, S count, the phase limits `start_at` / `end_at` in server time and its S rate-ups (`featured`, shaped like pull rows so the controllers add their `icon_url`: game id on HSR and ZZZ, name on Genshin); pulls outside every phase share one entry named after the banner. A pull belongs to the running phase that started last (lowest id on equal starts); on ZZZ the rerun banners prefer the rerun phases and the other banners the others. A phase is a rerun when it has a title, or when all its S rate-ups were released in an earlier version.
-- **Updates:** tasks `gi_catalog_update`, `hsr_catalog_update` and `zzz_catalog_update` (every day at 06:00, 06:05 and 06:10; messages `{Gi,Hsr,Zzz}CatalogUpdateMessage` on the `hoyoverse` transport; an aborted build is retried within the transport's retry policy and the previous catalog stays) and the commands below. A build returning fewer phases than the stored catalog is refused the same way, as a truncated file would otherwise replace the history.
+- **Updates:** tasks `gi_catalog_update`, `hsr_catalog_update` and `zzz_catalog_update` (every day at 06:00, one after the other: the time is `games.tasks.catalog_update`; messages `{Gi,Hsr,Zzz}CatalogUpdateMessage` on the `hoyoverse` transport; an aborted build is retried within the transport's retry policy and the previous catalog stays) and the commands below. A build returning fewer phases than the stored catalog is refused the same way, as a truncated file would otherwise replace the history.
   ```bash
   php bin/console hoyoverse:gi-catalog:update
   php bin/console hoyoverse:hsr-catalog:update

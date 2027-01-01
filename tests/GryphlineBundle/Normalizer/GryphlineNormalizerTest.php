@@ -24,7 +24,7 @@ class GryphlineNormalizerTest extends TestCase
 
             public function normalize(mixed $data, ?string $format = null, array $context = []): array
             {
-                return $this->normalizedData ?? ['id' => 10, 'game_id' => ArknightsEndfieldService::GAME_ID, 'skport_check_in' => true, 'skport_missed_check_in' => true];
+                return $this->normalizedData ?? ['id' => 10, 'game_id' => ArknightsEndfieldService::GAME_ID, 'web_check_in' => true, 'web_missed_check_in' => true];
             }
 
             public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
@@ -93,16 +93,16 @@ class GryphlineNormalizerTest extends TestCase
 
         $profile = (new GryphlineGameProfile())
             ->setGameId(ArknightsEndfieldService::GAME_ID)
-            ->setSkportCheckIn(true)
-            ->setSkportMissedCheckIn(true);
+            ->setWebCheckIn(true)
+            ->setWebMissedCheckIn(true);
 
         $this->assertTrue($normalizer->supportsNormalization($profile));
         $result = $normalizer->normalize($profile);
 
         $this->assertIsArray($result);
         $this->assertSame(10, $result['id']);
-        $this->assertTrue($result['skport_check_in']);
-        $this->assertTrue($result['skport_missed_check_in']);
+        $this->assertTrue($result['web_check_in']);
+        $this->assertTrue($result['web_missed_check_in']);
         // Capability flags shared with other providers by the games SPA
         $this->assertTrue($result['supports_pulls']);
         $this->assertTrue($result['supports_pull_sync']);
@@ -124,7 +124,7 @@ class GryphlineNormalizerTest extends TestCase
         $this->assertTrue($normalizer->supportsDenormalization([], GryphlineGameProfile::class));
 
         $normalizer->denormalize(
-            ['skport_check_in' => false],
+            ['web_check_in' => false],
             GryphlineGameProfile::class,
             null,
             ['object_to_populate' => $profile]
@@ -132,8 +132,8 @@ class GryphlineNormalizerTest extends TestCase
 
         $attributes = $dummy->denormalizeCapturedContext['attributes'] ?? [];
         $this->assertContains('active', $attributes);
-        $this->assertContains('skportCheckIn', $attributes);
-        $this->assertContains('skportMissedCheckIn', $attributes);
+        $this->assertContains('webCheckIn', $attributes);
+        $this->assertContains('webMissedCheckIn', $attributes);
         $this->assertContains('codeRedeem', $attributes);
         $this->assertContains('staminaCheck', $attributes);
         $this->assertContains('staminaThreshold', $attributes);

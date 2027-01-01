@@ -5,7 +5,7 @@ namespace App\Tests\HoyoverseBundle\MessageHandler;
 use App\HoyoverseBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\HoyoverseBundle\Message\Batch\DailiesReminderBatchMessage;
 use App\HoyoverseBundle\Message\Batch\ExpeditionsCheckBatchMessage;
-use App\HoyoverseBundle\Message\Batch\HoyolabCheckInBatchMessage;
+use App\HoyoverseBundle\Message\Batch\WebCheckInBatchMessage;
 use App\HoyoverseBundle\Message\Batch\RealmCurrencyCheckBatchMessage;
 use App\HoyoverseBundle\Message\Batch\ShopStatusCheckBatchMessage;
 use App\HoyoverseBundle\Message\Batch\StaminaCheckBatchMessage;
@@ -13,7 +13,7 @@ use App\HoyoverseBundle\Message\Batch\WeekliesReminderBatchMessage;
 use App\HoyoverseBundle\Message\Profile\CodeRedeemProfileMessage;
 use App\HoyoverseBundle\Message\Profile\DailiesReminderProfileMessage;
 use App\HoyoverseBundle\Message\Profile\ExpeditionsCheckProfileMessage;
-use App\HoyoverseBundle\Message\Profile\HoyolabCheckInProfileMessage;
+use App\HoyoverseBundle\Message\Profile\WebCheckInProfileMessage;
 use App\HoyoverseBundle\Message\Profile\RealmCurrencyCheckProfileMessage;
 use App\HoyoverseBundle\Message\Profile\ShopStatusCheckProfileMessage;
 use App\HoyoverseBundle\Message\Profile\StaminaCheckProfileMessage;
@@ -21,7 +21,7 @@ use App\HoyoverseBundle\Message\Profile\WeekliesReminderProfileMessage;
 use App\HoyoverseBundle\MessageHandler\Batch\CodeRedeemBatchHandler;
 use App\HoyoverseBundle\MessageHandler\Batch\DailiesReminderBatchHandler;
 use App\HoyoverseBundle\MessageHandler\Batch\ExpeditionsCheckBatchHandler;
-use App\HoyoverseBundle\MessageHandler\Batch\HoyolabCheckInBatchHandler;
+use App\HoyoverseBundle\MessageHandler\Batch\WebCheckInBatchHandler;
 use App\HoyoverseBundle\MessageHandler\Batch\RealmCurrencyCheckBatchHandler;
 use App\HoyoverseBundle\MessageHandler\Batch\ShopStatusCheckBatchHandler;
 use App\HoyoverseBundle\MessageHandler\Batch\StaminaCheckBatchHandler;
@@ -46,12 +46,12 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 class HoyoverseBatchHandlerTest extends TestCase
 {
-    public function testHoyolabCheckInBatchHandler(): void
+    public function testWebCheckInBatchHandler(): void
     {
         $repo = $this->createMock(HoyoverseGameProfileRepository::class);
         $repo->expects($this->once())
             ->method('findEligibleProfileIds')
-            ->with('hoyolabCheckIn', null, null)
+            ->with('webCheckIn', null, null)
             ->willReturn([['id' => 1, 'gameId' => 2]]);
 
         $dispatched = [];
@@ -63,11 +63,11 @@ class HoyoverseBatchHandlerTest extends TestCase
                 return new Envelope($msg);
             });
 
-        $handler = new HoyolabCheckInBatchHandler($repo, $bus, new NullLogger());
-        $handler(new HoyolabCheckInBatchMessage());
+        $handler = new WebCheckInBatchHandler($repo, $bus, new NullLogger());
+        $handler(new WebCheckInBatchMessage());
 
         $this->assertCount(1, $dispatched);
-        $this->assertInstanceOf(HoyolabCheckInProfileMessage::class, $dispatched[0]);
+        $this->assertInstanceOf(WebCheckInProfileMessage::class, $dispatched[0]);
         $this->assertSame(1, $dispatched[0]->getGameProfileId());
     }
 
@@ -225,17 +225,17 @@ class HoyoverseBatchHandlerTest extends TestCase
 
         $delays = [];
         $bus = $this->createStub(MessageBusInterface::class);
-        $bus->method('dispatch')->willReturnCallback(static function (HoyolabCheckInProfileMessage $message, array $stamps) use (&$delays): Envelope {
+        $bus->method('dispatch')->willReturnCallback(static function (WebCheckInProfileMessage $message, array $stamps) use (&$delays): Envelope {
             $envelope = new Envelope($message, $stamps);
             $delays[$message->getGameProfileId()][] = $envelope->last(DelayStamp::class)?->getDelay() ?? 0;
 
             return $envelope;
         });
 
-        $handler = new HoyolabCheckInBatchHandler($repo, $bus, new NullLogger());
-        $handler(new HoyolabCheckInBatchMessage());
+        $handler = new WebCheckInBatchHandler($repo, $bus, new NullLogger());
+        $handler(new WebCheckInBatchMessage());
         // The worker keeps the handler: the next run starts again from the first profile
-        $handler(new HoyolabCheckInBatchMessage());
+        $handler(new WebCheckInBatchMessage());
 
         $this->assertSame([1 => [0, 0], 2 => [0, 0], 3 => [5000, 5000], 4 => [10000, 10000]], $delays);
     }

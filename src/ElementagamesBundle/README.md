@@ -319,7 +319,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 | Roles | `ROLE_ADMIN_ELEMENTAGAMES → ROLE_USER_ELEMENTAGAMES → ROLE_USER_GAMES` (migration `Version20261218154600`) |
 | Tables | `elementagames_account`, `elementagames_game_profile` (migration `Version20261218154519`), `elementagames_pull` (pull tracker, migration `Version20261218164952`) |
 | Messenger | transports `elementagames` (scheduled tasks) and `elementagames_pulls` (pull imports) |
-| Scheduler | schedule `elementagames` (`ScheduleProvider`, tasks from `config/packages/elementagames.yaml`) |
+| Scheduler | schedule `elementagames` (`ScheduleProvider`, times from `config/packages/games.yaml`, `session_keep_alive` from `config/packages/elementagames.yaml`) |
 | Cache pools | `elementagames.auth_session.cache` (10 min), `elementagames.pull_import_status.cache` (1 h), `elementagames.sp_catalog.cache` (no expiry) |
 | HTTP clients | inline SDK and gift clients (no logger); `elementagames.everness.client` (item catalog), `elementagames.notices.client` (in-game notices) |
 | Logs | channels `elementagames` (`var/log/elementagames.log` in prod) and `elementagames.sp` (`var/log/elementagames-silver-palace.log`) |

@@ -279,7 +279,7 @@ class GryphlineControllersTest extends TestCase
             [],
             [],
             ['CONTENT_TYPE' => 'application/json'],
-            json_encode(['skport_check_in' => false])
+            json_encode(['web_check_in' => false])
         );
 
         $response = $controller->apiGameProfilesUpdateSettings($req, $account, $profile, $denormalizer);
@@ -306,7 +306,7 @@ class GryphlineControllersTest extends TestCase
             [],
             [],
             ['CONTENT_TYPE' => 'application/json'],
-            json_encode(['skport_check_in' => false])
+            json_encode(['web_check_in' => false])
         );
 
         $this->expectException(BadRequestHttpException::class);

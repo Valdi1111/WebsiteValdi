@@ -33,7 +33,7 @@ class PerfectworldBundle extends AbstractBundle
 
         // No regional task: the schedule only needs the (empty) timezone map
         $configurator->parameters()->set('perfectworld.timezones', []);
-        GameTasksConfiguration::registerTaskParameters($configurator, 'perfectworld', $config['tasks'] ?? []);
+        GameTasksConfiguration::registerTaskParameters($configurator, $container, 'perfectworld', $config['tasks'] ?? []);
     }
 
     public function configure(DefinitionConfigurator $definition): void

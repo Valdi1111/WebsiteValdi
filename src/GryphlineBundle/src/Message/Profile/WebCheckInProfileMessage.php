@@ -1,24 +1,22 @@
 <?php
 
-namespace App\HoyoverseBundle\Message\Profile;
+namespace App\GryphlineBundle\Message\Profile;
 
 use App\GamesBundle\Message\CheckInMessageInterface;
 use App\GamesBundle\Message\CheckInSlotTrait;
-
 use Symfony\Component\Messenger\Attribute\AsMessage;
 
 /**
- * Second check-in pass for a profile: claims a reward still unclaimed before the daily reset.
+ * Run daily Skport check-in for a profile
  */
-#[AsMessage('hoyoverse')]
-class HoyolabMissedCheckInProfileMessage implements CheckInMessageInterface
+#[AsMessage('gryphline')]
+class WebCheckInProfileMessage implements CheckInMessageInterface
 {
     use CheckInSlotTrait;
 
     public function __construct(
         private readonly int $gameProfileId
-    )
-    {
+    ) {
     }
 
     public function getGameProfileId(): int

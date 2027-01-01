@@ -37,7 +37,7 @@ export default function ProfileSettingsSections({ supports, hasAny, isProfileAct
     const sectionProps = { supports, hasAny, isProfileActive, profile };
 
     return <>
-        <CheckInSettings {...sectionProps} service="HoYoLAB" prefix="hoyolab" />
+        <CheckInSettings {...sectionProps} service="HoYoLAB" />
         <CodeSettings
             {...sectionProps}
             isAutomatic={profile.has_web_redemption}

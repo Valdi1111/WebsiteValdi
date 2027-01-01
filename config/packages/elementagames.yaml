@@ -4,13 +4,3 @@ elementagames:
         # (each call adds a row to the account's login history on Elementa, hence once a week only)
         session_keep_alive:
             cron: '30 4 * * 3'
-        # Daily rebuild of the Silver Palace catalog from sp.everness.info: the images of the items that come with a game
-        # patch are only known through it
-        catalog_update:
-            cron: '0 6 * * *'
-        # Events and banners of the timeline
-        timeline_update:
-            cron: '30 6 * * *'
-        # Reminder to import the pulls, for the profiles that do not sync by themselves
-        pulls_reminder:
-            cron: '0 18 * * *'

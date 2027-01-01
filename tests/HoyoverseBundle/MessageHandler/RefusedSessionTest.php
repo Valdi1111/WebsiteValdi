@@ -13,12 +13,12 @@ use App\HoyoverseBundle\Exception\HoyolabException;
 use App\HoyoverseBundle\Exception\RetrieveDiaryDataException;
 use App\HoyoverseBundle\Exception\RetrieveNotesDataException;
 use App\HoyoverseBundle\Exception\RetrieveSignInfoException;
-use App\HoyoverseBundle\Message\Profile\HoyolabCheckInProfileMessage;
+use App\HoyoverseBundle\Message\Profile\WebCheckInProfileMessage;
 use App\HoyoverseBundle\Message\Profile\StaminaCheckProfileMessage;
 use App\HoyoverseBundle\Message\Profile\SyncDiaryPageProfileMessage;
 use App\HoyoverseBundle\Message\Profile\SyncPullsPageProfileMessage;
 use App\HoyoverseBundle\MessageHandler\Profile\AbstractProfileTaskMessageHandler;
-use App\HoyoverseBundle\MessageHandler\Profile\HoyolabCheckInProfileHandler;
+use App\HoyoverseBundle\MessageHandler\Profile\WebCheckInProfileHandler;
 use App\HoyoverseBundle\MessageHandler\Profile\StaminaCheckProfileHandler;
 use App\HoyoverseBundle\MessageHandler\Profile\SyncDiaryPageProfileHandler;
 use App\HoyoverseBundle\MessageHandler\Profile\SyncPullsPageProfileHandler;
@@ -124,9 +124,9 @@ class RefusedSessionTest extends TestCase
         $game = $this->createStub(GenshinImpactService::class);
         $game->method('checkIn')->willThrowException(new RetrieveSignInfoException('API returned error retcode [-100]: Not logged in')->setHoyolabRetcode(-100));
 
-        $handler = $this->handler(HoyolabCheckInProfileHandler::class, $game);
+        $handler = $this->handler(WebCheckInProfileHandler::class, $game);
         $handler->setEmbedFactory(new GameProfileEmbedFactory(new MockClock(self::NOW)));
-        $handler(new HoyolabCheckInProfileMessage(7));
+        $handler(new WebCheckInProfileMessage(7));
     }
 
     /**

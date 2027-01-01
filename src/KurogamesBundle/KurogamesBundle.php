@@ -54,7 +54,7 @@ class KurogamesBundle extends AbstractBundle
             $configurator->parameters()->set('kurogames.timezone.'.$region, $timezone);
         }
 
-        GameTasksConfiguration::registerTaskParameters($configurator, 'kurogames', $config['tasks'] ?? []);
+        GameTasksConfiguration::registerTaskParameters($configurator, $container, 'kurogames', $config['tasks'] ?? []);
     }
 
     public function configure(DefinitionConfigurator $definition): void

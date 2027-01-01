@@ -39,6 +39,8 @@ class GamesBundle extends AbstractBundle
             static fn (array $provider): string => $provider['role'],
             $config['providers'],
         ));
+        // Read by the provider bundles, registered after this one (GameTasksConfiguration)
+        $configurator->parameters()->set('games.tasks', $config['tasks']);
 
         // The interface lives in Model/ (excluded from service discovery), so keep explicit autoconfiguration
         // alongside its #[AutoconfigureTag] attribute.
@@ -68,6 +70,11 @@ class GamesBundle extends AbstractBundle
                             ->stringNode('role')->isRequired()->cannotBeEmpty()->end()
                         ->end()
                     ->end()
+                ->end()
+                ->arrayNode('tasks')
+                    ->info('Cron expression of the tasks that several providers have, by name. A provider schedules only the ones it has, and can set its own time (<provider>.tasks.<task>.cron).')
+                    ->useAttributeAsKey('name')
+                    ->stringPrototype()->cannotBeEmpty()->end()
                 ->end()
             ->end();
     }

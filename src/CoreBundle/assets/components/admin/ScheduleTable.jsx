@@ -19,7 +19,7 @@ const RUN_STATUS_CATALOG = {
 const rowKey = (task) => `${task.schedule}-${task.id}`;
 
 /**
- * "App\HoyoverseBundle\Message\Batch\HoyolabCheckInBatchMessage" => "Hoyolab Check In"
+ * "App\HoyoverseBundle\Message\Batch\WebCheckInBatchMessage" => "Web Check In"
  */
 const taskName = (messageClass) => messageClass
     .split('\\').pop()

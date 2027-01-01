@@ -73,10 +73,10 @@ class HoyoverseGameProfile implements PullsReminderProfileInterface
     private ?string $parsedTimezone = null;
 
     #[ORM\Column(options: ["default" => "1"])]
-    private ?bool $hoyolabCheckIn = true;
+    private ?bool $webCheckIn = true;
 
     #[ORM\Column(options: ["default" => "1"])]
-    private ?bool $hoyolabMissedCheckIn = true;
+    private ?bool $webMissedCheckIn = true;
 
     #[ORM\Column(options: ["default" => "1"])]
     private ?bool $codeRedeem = true;
@@ -344,26 +344,26 @@ class HoyoverseGameProfile implements PullsReminderProfileInterface
         return $this;
     }
 
-    public function getHoyolabCheckIn(): ?bool
+    public function getWebCheckIn(): ?bool
     {
-        return $this->hoyolabCheckIn;
+        return $this->webCheckIn;
     }
 
-    public function setHoyolabCheckIn(?bool $hoyolabCheckIn): static
+    public function setWebCheckIn(?bool $webCheckIn): static
     {
-        $this->hoyolabCheckIn = $hoyolabCheckIn;
+        $this->webCheckIn = $webCheckIn;
 
         return $this;
     }
 
-    public function getHoyolabMissedCheckIn(): ?bool
+    public function getWebMissedCheckIn(): ?bool
     {
-        return $this->hoyolabMissedCheckIn;
+        return $this->webMissedCheckIn;
     }
 
-    public function setHoyolabMissedCheckIn(?bool $hoyolabMissedCheckIn): static
+    public function setWebMissedCheckIn(?bool $webMissedCheckIn): static
     {
-        $this->hoyolabMissedCheckIn = $hoyolabMissedCheckIn;
+        $this->webMissedCheckIn = $webMissedCheckIn;
 
         return $this;
     }

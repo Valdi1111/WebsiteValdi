@@ -7,11 +7,15 @@ use App\GamesBundle\Message\TaskMessageInterface;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\Config\Definition\Builder\NodeBuilder;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 /**
  * Shared definition of the scheduled tasks configuration of game provider bundles
  * (`<provider>.tasks.<task>: { enabled, message_class, cron, regional }`).
+ *
+ * The times of the tasks that several providers have are in `games.tasks`, by the name of the task. A provider writes a
+ * `cron` only for a task of its own, or to have another time.
  */
 final class GameTasksConfiguration
 {
@@ -43,12 +47,29 @@ final class GameTasksConfiguration
      * Validates the processed tasks and exposes them as container parameters:
      * `<prefix>.tasks` (whole map) and `<prefix>.task.<task>.<option>` (flattened).
      *
+     * @param ContainerBuilder $container has the `games.tasks` parameter: GamesBundle is registered before the providers
      * @param array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool}> $tasks
+     * @param array<string, string> $commonNames task => its name in `games.tasks`, when it is another one
      *
-     * @throws InvalidConfigurationException when a message class is missing or does not match the task kind
+     * @throws InvalidConfigurationException when a task has no time, or when a message class is missing or does not match
+     *                                       the task kind
      */
-    public static function registerTaskParameters(ContainerConfigurator $configurator, string $prefix, array $tasks): void
+    public static function registerTaskParameters(ContainerConfigurator $configurator, ContainerBuilder $container, string $prefix, array $tasks, array $commonNames = []): void
     {
+        /** @var array<string, string> $commonTimes */
+        $commonTimes = $container->getParameter('games.tasks');
+        foreach ($tasks as $taskName => $taskOptions) {
+            $commonName = $commonNames[$taskName] ?? $taskName;
+            $tasks[$taskName]['cron'] ??= $commonTimes[$commonName] ?? null;
+            if ($taskOptions['enabled'] && $tasks[$taskName]['cron'] === null) {
+                throw new InvalidConfigurationException(sprintf(
+                    'The task "%s" has no time: set "games.tasks.%s", or "%s.tasks.%1$s.cron".',
+                    $taskName,
+                    $commonName,
+                    $prefix
+                ));
+            }
+        }
         $configurator->parameters()->set(sprintf('%s.tasks', $prefix), $tasks);
 
         foreach ($tasks as $taskName => $taskOptions) {

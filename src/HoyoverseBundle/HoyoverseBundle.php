@@ -10,8 +10,8 @@ use App\HoyoverseBundle\Message\Batch\EndgamesReminderBatchMessage;
 use App\HoyoverseBundle\Message\Batch\ExpeditionsCheckBatchMessage;
 use App\HoyoverseBundle\Message\Batch\GiCatalogUpdateMessage;
 use App\HoyoverseBundle\Message\Batch\HilichurlCheckBatchMessage;
-use App\HoyoverseBundle\Message\Batch\HoyolabCheckInBatchMessage;
-use App\HoyoverseBundle\Message\Batch\HoyolabMissedCheckInBatchMessage;
+use App\HoyoverseBundle\Message\Batch\WebCheckInBatchMessage;
+use App\HoyoverseBundle\Message\Batch\WebMissedCheckInBatchMessage;
 use App\HoyoverseBundle\Message\Batch\HsrCatalogUpdateMessage;
 use App\HoyoverseBundle\Message\Batch\MimoCheckBatchMessage;
 use App\HoyoverseBundle\Message\Batch\PullsReminderBatchMessage;
@@ -67,7 +67,11 @@ class HoyoverseBundle extends AbstractBundle
             }
         }
 
-        GameTasksConfiguration::registerTaskParameters($configurator, 'hoyoverse', $config['tasks'] ?? []);
+        GameTasksConfiguration::registerTaskParameters($configurator, $container, 'hoyoverse', $config['tasks'] ?? [], [
+            'gi_catalog_update' => 'catalog_update',
+            'hsr_catalog_update' => 'catalog_update',
+            'zzz_catalog_update' => 'catalog_update',
+        ]);
     }
 
     public function configure(DefinitionConfigurator $definition): void
@@ -91,8 +95,8 @@ class HoyoverseBundle extends AbstractBundle
                     ->children();
 
         // 1. Global tasks (regional = false)
-        GameTasksConfiguration::addTaskNode($tasksNode, 'hoyolab_check_in', HoyolabCheckInBatchMessage::class);
-        GameTasksConfiguration::addTaskNode($tasksNode, 'hoyolab_missed_check_in', HoyolabMissedCheckInBatchMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'web_check_in', WebCheckInBatchMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'web_missed_check_in', WebMissedCheckInBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'code_redeem', CodeRedeemBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'stamina', StaminaCheckBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'expedition', ExpeditionsCheckBatchMessage::class);

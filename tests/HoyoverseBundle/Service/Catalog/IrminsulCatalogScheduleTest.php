@@ -34,22 +34,22 @@ use Symfony\Component\Scheduler\Generator\MessageContext;
 class IrminsulCatalogScheduleTest extends KernelTestCase
 {
     /**
-     * @return iterable<string, array{string, class-string, string}>
+     * @return iterable<string, array{string, class-string}>
      */
     public static function taskProvider(): iterable
     {
-        yield 'Genshin Impact' => ['gi_catalog_update', GiCatalogUpdateMessage::class, '0 6 * * *'];
-        yield 'Honkai: Star Rail' => ['hsr_catalog_update', HsrCatalogUpdateMessage::class, '5 6 * * *'];
-        yield 'Zenless Zone Zero' => ['zzz_catalog_update', ZzzCatalogUpdateMessage::class, '10 6 * * *'];
+        yield 'Genshin Impact' => ['gi_catalog_update', GiCatalogUpdateMessage::class];
+        yield 'Honkai: Star Rail' => ['hsr_catalog_update', HsrCatalogUpdateMessage::class];
+        yield 'Zenless Zone Zero' => ['zzz_catalog_update', ZzzCatalogUpdateMessage::class];
     }
 
     #[DataProvider('taskProvider')]
-    public function testCatalogUpdateIsConfiguredDaily(string $task, string $messageClass, string $cron): void
+    public function testCatalogUpdateIsConfiguredDaily(string $task, string $messageClass): void
     {
         $container = static::getContainer();
 
         $this->assertTrue($container->getParameter(sprintf('hoyoverse.task.%s.enabled', $task)));
-        $this->assertSame($cron, $container->getParameter(sprintf('hoyoverse.task.%s.cron', $task)));
+        $this->assertSame('0 6 * * *', $container->getParameter(sprintf('hoyoverse.task.%s.cron', $task)), 'The common time of the catalogs');
         $this->assertSame($messageClass, $container->getParameter(sprintf('hoyoverse.task.%s.message_class', $task)));
         $this->assertFalse($container->getParameter(sprintf('hoyoverse.task.%s.regional', $task)));
     }
@@ -57,8 +57,8 @@ class IrminsulCatalogScheduleTest extends KernelTestCase
     public function testCatalogUpdatesAreRedispatchedToTheHoyoverseTransport(): void
     {
         $tasks = [];
-        foreach (self::taskProvider() as [$task, $messageClass, $cron]) {
-            $tasks[$task] = ['enabled' => true, 'message_class' => $messageClass, 'cron' => $cron, 'regional' => false];
+        foreach (self::taskProvider() as [$task, $messageClass]) {
+            $tasks[$task] = ['enabled' => true, 'message_class' => $messageClass, 'cron' => '0 6 * * *', 'regional' => false];
         }
         $schedule = new ScheduleProvider(new ParameterBag([
             'hoyoverse.tasks' => $tasks,

@@ -6,7 +6,7 @@ use App\GamesBundle\Model\CheckIn\CheckInOutcome;
 use App\GamesBundle\MessageHandler\CheckInProfileTrait;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
-use App\GryphlineBundle\Message\Profile\SkportCheckInProfileMessage;
+use App\GryphlineBundle\Message\Profile\WebMissedCheckInProfileMessage;
 use App\GryphlineBundle\Model\Game\GameInterface;
 use App\GryphlineBundle\Model\Game\HasCheckInInterface;
 use App\GryphlineBundle\Model\RuntimeAccountData;
@@ -14,10 +14,10 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
- * @implements AbstractProfileTaskMessageHandler<SkportCheckInProfileMessage>
+ * @implements AbstractProfileTaskMessageHandler<WebMissedCheckInProfileMessage>
  */
 #[AsMessageHandler]
-class SkportCheckInProfileHandler extends AbstractProfileTaskMessageHandler
+class WebMissedCheckInProfileHandler extends AbstractProfileTaskMessageHandler
 {
     use CheckInProfileTrait;
 
@@ -29,7 +29,7 @@ class SkportCheckInProfileHandler extends AbstractProfileTaskMessageHandler
         $this->embedFactory = $embedFactory;
     }
 
-    public function __invoke(SkportCheckInProfileMessage $message): void
+    public function __invoke(WebMissedCheckInProfileMessage $message): void
     {
         $this->handleCheckIn($message);
     }
@@ -49,11 +49,13 @@ class SkportCheckInProfileHandler extends AbstractProfileTaskMessageHandler
             return;
         }
 
-        $notification = $this->embedFactory->create($accountData->getGameProfile(), 'Daily Check-In')
-            ->setDescription($checkInResult->getResult())
-            ->addField("Today's Reward", $checkInResult->getAwardData()?->getName() ?? 'Item', icon: '🎁', inline: true)
-            ->addField('Total Sign-ins', (string) $checkInResult->getTotalSignDay(), icon: '📅', inline: true);
+        if (!$checkInResult->isAlreadySignedIn()) {
+            $notification = $this->embedFactory->create($accountData->getGameProfile(), 'Daily Check-In')
+                ->setDescription($checkInResult->getResult())
+                ->addField("Today's Reward", $checkInResult->getAwardData()?->getName() ?? 'Item', icon: '🎁', inline: true)
+                ->addField('Total Sign-ins', (string) $checkInResult->getTotalSignDay(), icon: '📅', inline: true);
 
-        $this->sendNotificationToAccountData($accountData, $notification);
+            $this->sendNotificationToAccountData($accountData, $notification);
+        }
     }
 }

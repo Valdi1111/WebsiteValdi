@@ -22,14 +22,14 @@ use App\GamesBundle\Service\ReminderGate;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Message\Profile\DailiesReminderProfileMessage;
-use App\HoyoverseBundle\Message\Profile\HoyolabCheckInProfileMessage;
-use App\HoyoverseBundle\Message\Profile\HoyolabMissedCheckInProfileMessage;
+use App\HoyoverseBundle\Message\Profile\WebCheckInProfileMessage;
+use App\HoyoverseBundle\Message\Profile\WebMissedCheckInProfileMessage;
 use App\HoyoverseBundle\Message\Profile\StaminaCheckProfileMessage;
 use App\HoyoverseBundle\Message\Profile\WeekliesReminderProfileMessage;
 use App\HoyoverseBundle\MessageHandler\Profile\AbstractProfileTaskMessageHandler;
 use App\HoyoverseBundle\MessageHandler\Profile\DailiesReminderProfileHandler;
-use App\HoyoverseBundle\MessageHandler\Profile\HoyolabCheckInProfileHandler;
-use App\HoyoverseBundle\MessageHandler\Profile\HoyolabMissedCheckInProfileHandler;
+use App\HoyoverseBundle\MessageHandler\Profile\WebCheckInProfileHandler;
+use App\HoyoverseBundle\MessageHandler\Profile\WebMissedCheckInProfileHandler;
 use App\HoyoverseBundle\MessageHandler\Profile\StaminaCheckProfileHandler;
 use App\HoyoverseBundle\MessageHandler\Profile\WeekliesReminderProfileHandler;
 use App\HoyoverseBundle\Model\Game\GameInterface;
@@ -271,7 +271,7 @@ class HoyoverseProfileHandlerTest extends TestCase
         $handler(new WeekliesReminderProfileMessage(1));
     }
 
-    public function testHoyolabCheckInProfileHandlerSendsNotification(): void
+    public function testWebCheckInProfileHandlerSendsNotification(): void
     {
         $profile = $this->createProfileWithUser();
         $repo = $this->createStub(HoyoverseGameProfileRepository::class);
@@ -307,9 +307,9 @@ class HoyoverseProfileHandlerTest extends TestCase
 
         $cookieUtils = $this->parsingCookieUtils();
 
-        $handler = new HoyolabCheckInProfileHandler($repo, $cookieUtils, $locator, new NullLogger(), $notificationService);
+        $handler = new WebCheckInProfileHandler($repo, $cookieUtils, $locator, new NullLogger(), $notificationService);
         $handler->setEmbedFactory(self::embedFactory());
-        $handler(new HoyolabCheckInProfileMessage(1));
+        $handler(new WebCheckInProfileMessage(1));
     }
 
     /**
@@ -317,8 +317,8 @@ class HoyoverseProfileHandlerTest extends TestCase
      */
     public static function checkInHandlers(): iterable
     {
-        yield 'auto check-in' => [HoyolabCheckInProfileHandler::class, HoyolabCheckInProfileMessage::class];
-        yield 'missed check-in' => [HoyolabMissedCheckInProfileHandler::class, HoyolabMissedCheckInProfileMessage::class];
+        yield 'auto check-in' => [WebCheckInProfileHandler::class, WebCheckInProfileMessage::class];
+        yield 'missed check-in' => [WebMissedCheckInProfileHandler::class, WebMissedCheckInProfileMessage::class];
     }
 
     /**
@@ -326,7 +326,7 @@ class HoyoverseProfileHandlerTest extends TestCase
      * @param class-string<ProfileTaskMessageInterface>                                     $messageClass
      */
     #[DataProvider('checkInHandlers')]
-    public function testHoyolabCheckInHandlersNotifyACaptchaAsNotClaimed(string $handlerClass, string $messageClass): void
+    public function testWebCheckInHandlersNotifyACaptchaAsNotClaimed(string $handlerClass, string $messageClass): void
     {
         $profile = $this->createProfileWithUser();
         $repo = $this->createStub(HoyoverseGameProfileRepository::class);
@@ -410,34 +410,34 @@ class HoyoverseProfileHandlerTest extends TestCase
 
         $handler = new $handlerClass($repo, $this->parsingCookieUtils(), $locator, new NullLogger(), $notificationService);
         $handler->setEmbedFactory(self::embedFactory());
-        $message = $handlerClass === HoyolabMissedCheckInProfileHandler::class
-            ? new HoyolabMissedCheckInProfileMessage(1)
-            : new HoyolabCheckInProfileMessage(1);
+        $message = $handlerClass === WebMissedCheckInProfileHandler::class
+            ? new WebMissedCheckInProfileMessage(1)
+            : new WebCheckInProfileMessage(1);
         $handler($message);
     }
 
-    public function testHoyolabCheckInProfileHandlerShowsTheAward(): void
+    public function testWebCheckInProfileHandlerShowsTheAward(): void
     {
         $checkInResult = (new CheckInResult())
             ->setResult('Check-in successful!')
             ->setTotalSignDay(20)
             ->setAwardData((new AwardData())->setName('Stellar Jade')->setCount(60));
 
-        $this->runCheckInHandler(HoyolabCheckInProfileHandler::class, $checkInResult, 1, function (UniversalEmbed $embed) {
+        $this->runCheckInHandler(WebCheckInProfileHandler::class, $checkInResult, 1, function (UniversalEmbed $embed) {
             $fields = self::fieldValues($embed);
             $this->assertSame('Stellar Jade', $fields["Today's Reward"]);
             $this->assertSame('20', $fields['Total Sign-ins']);
         });
     }
 
-    public function testHoyolabCheckInProfileHandlerNotifiesWithoutAward(): void
+    public function testWebCheckInProfileHandlerNotifiesWithoutAward(): void
     {
         $checkInResult = (new CheckInResult())
             ->setAlreadySignedIn(true)
             ->setResult('Already checked in today')
             ->setTotalSignDay(0);
 
-        $this->runCheckInHandler(HoyolabCheckInProfileHandler::class, $checkInResult, 1, function (UniversalEmbed $embed) {
+        $this->runCheckInHandler(WebCheckInProfileHandler::class, $checkInResult, 1, function (UniversalEmbed $embed) {
             $this->assertStringContainsString('Already checked in today', $embed->getDescription());
             $fields = self::fieldValues($embed);
             $this->assertSame('Item', $fields["Today's Reward"]);
@@ -445,13 +445,13 @@ class HoyoverseProfileHandlerTest extends TestCase
         });
     }
 
-    public function testHoyolabMissedCheckInProfileHandlerNotifiesWithoutAward(): void
+    public function testWebMissedCheckInProfileHandlerNotifiesWithoutAward(): void
     {
         $checkInResult = (new CheckInResult())
             ->setResult('Check-in successful!')
             ->setTotalSignDay(31);
 
-        $this->runCheckInHandler(HoyolabMissedCheckInProfileHandler::class, $checkInResult, 1, function (UniversalEmbed $embed) {
+        $this->runCheckInHandler(WebMissedCheckInProfileHandler::class, $checkInResult, 1, function (UniversalEmbed $embed) {
             $this->assertStringContainsString('Check-in successful!', $embed->getDescription());
             $fields = self::fieldValues($embed);
             $this->assertSame('Item', $fields["Today's Reward"]);
@@ -459,13 +459,13 @@ class HoyoverseProfileHandlerTest extends TestCase
         });
     }
 
-    public function testHoyolabMissedCheckInProfileHandlerSkipsWhenAlreadySignedIn(): void
+    public function testWebMissedCheckInProfileHandlerSkipsWhenAlreadySignedIn(): void
     {
         $checkInResult = (new CheckInResult())
             ->setAlreadySignedIn(true)
             ->setResult('Already checked in today')
             ->setTotalSignDay(0);
 
-        $this->runCheckInHandler(HoyolabMissedCheckInProfileHandler::class, $checkInResult, 0);
+        $this->runCheckInHandler(WebMissedCheckInProfileHandler::class, $checkInResult, 0);
     }
 }

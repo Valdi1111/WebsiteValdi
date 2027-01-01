@@ -39,7 +39,7 @@ class ProfileSettingsSchemaTest extends TestCase
     public function testHoyoverseFieldsAreTheFormerNormalizerMap(): void
     {
         $this->assertSame([
-            HasHoyolabCheckInInterface::class => ['hoyolabCheckIn', 'hoyolabMissedCheckIn'],
+            HasHoyolabCheckInInterface::class => ['webCheckIn', 'webMissedCheckIn'],
             HasCodeRedemptionInterface::class => ['codeRedeem'],
             HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
             HasExpeditionsInterface::class => ['expeditionsCheck'],
@@ -59,7 +59,7 @@ class ProfileSettingsSchemaTest extends TestCase
     public function testGryphlineFieldsAreTheFormerNormalizerMap(): void
     {
         $this->assertSame([
-            HasCheckInInterface::class => ['skportCheckIn', 'skportMissedCheckIn'],
+            HasCheckInInterface::class => ['webCheckIn', 'webMissedCheckIn'],
             GryphlineHasCodeRedemptionInterface::class => ['codeRedeem'],
             HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
             HasDailiesInterface::class => ['dailiesCheck'],

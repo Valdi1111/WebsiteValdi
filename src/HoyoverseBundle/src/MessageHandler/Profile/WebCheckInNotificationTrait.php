@@ -11,7 +11,7 @@ use Symfony\Contracts\Service\Attribute\Required;
  *
  * @mixin AbstractProfileTaskMessageHandler
  */
-trait HoyolabCheckInNotificationTrait
+trait WebCheckInNotificationTrait
 {
     private GameProfileEmbedFactory $embedFactory;
 

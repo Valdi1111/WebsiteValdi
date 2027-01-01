@@ -144,6 +144,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     providers?: array<array{ // Default: []
  *         role?: string|Param,
  *     }>,
+ *     tasks?: array<string|Param>,
  * }
  * @psalm-type AnimeConfig = array{
  *     domain_name?: scalar|Param|null, // Default: null
@@ -227,15 +228,15 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         },
  *     },
  *     tasks?: array{
- *         hoyolab_check_in?: array{
+ *         web_check_in?: array{
  *             enabled?: bool|Param, // Default: true
- *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\HoyolabCheckInBatchMessage"
+ *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\WebCheckInBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
  *         },
- *         hoyolab_missed_check_in?: array{
+ *         web_missed_check_in?: array{
  *             enabled?: bool|Param, // Default: true
- *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\HoyolabMissedCheckInBatchMessage"
+ *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\WebMissedCheckInBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
  *         },
@@ -355,15 +356,15 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         SEA?: string|Param, // Default: "Asia/Shanghai"
  *     },
  *     tasks?: array{
- *         skport_check_in?: array{
+ *         web_check_in?: array{
  *             enabled?: bool|Param, // Default: true
- *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\SkportCheckInBatchMessage"
+ *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\WebCheckInBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
  *         },
- *         skport_missed_check_in?: array{
+ *         web_missed_check_in?: array{
  *             enabled?: bool|Param, // Default: true
- *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\SkportMissedCheckInBatchMessage"
+ *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\WebMissedCheckInBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
  *         },

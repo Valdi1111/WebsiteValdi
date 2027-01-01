@@ -1,15 +1,2 @@
 perfectworld:
-    tasks:
-        # Notification only: the codes are redeemed in game
-        code_redeem:
-            cron: '*/15 * * * *'
-        # Daily rebuild of the NTE item catalog from NTE_Assets: the images of the items that come with a game patch are
-        # only known through it
-        catalog_update:
-            cron: '0 6 * * *'
-        # Events and banners of the timeline
-        timeline_update:
-            cron: '30 6 * * *'
-        # Reminder to import the pulls, for the profiles that do not sync by themselves
-        pulls_reminder:
-            cron: '0 18 * * *'
+    # Nothing of its own: the times of its tasks are the common ones of games.yaml

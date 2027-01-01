@@ -3,18 +3,18 @@
 namespace App\Tests\GryphlineBundle\MessageHandler;
 
 use App\GryphlineBundle\Message\Batch\DailiesReminderBatchMessage;
-use App\GryphlineBundle\Message\Batch\SkportCheckInBatchMessage;
-use App\GryphlineBundle\Message\Batch\SkportMissedCheckInBatchMessage;
-use App\GryphlineBundle\Message\Profile\SkportMissedCheckInProfileMessage;
-use App\GryphlineBundle\MessageHandler\Batch\SkportMissedCheckInBatchHandler;
+use App\GryphlineBundle\Message\Batch\WebCheckInBatchMessage;
+use App\GryphlineBundle\Message\Batch\WebMissedCheckInBatchMessage;
+use App\GryphlineBundle\Message\Profile\WebMissedCheckInProfileMessage;
+use App\GryphlineBundle\MessageHandler\Batch\WebMissedCheckInBatchHandler;
 use App\GryphlineBundle\Message\Batch\StaminaCheckBatchMessage;
 use App\GryphlineBundle\Message\Batch\WeekliesReminderBatchMessage;
 use App\GryphlineBundle\Message\Profile\DailiesReminderProfileMessage;
-use App\GryphlineBundle\Message\Profile\SkportCheckInProfileMessage;
+use App\GryphlineBundle\Message\Profile\WebCheckInProfileMessage;
 use App\GryphlineBundle\Message\Profile\StaminaCheckProfileMessage;
 use App\GryphlineBundle\Message\Profile\WeekliesReminderProfileMessage;
 use App\GryphlineBundle\MessageHandler\Batch\DailiesReminderBatchHandler;
-use App\GryphlineBundle\MessageHandler\Batch\SkportCheckInBatchHandler;
+use App\GryphlineBundle\MessageHandler\Batch\WebCheckInBatchHandler;
 use App\GryphlineBundle\MessageHandler\Batch\StaminaCheckBatchHandler;
 use App\GryphlineBundle\MessageHandler\Batch\WeekliesReminderBatchHandler;
 use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
@@ -26,12 +26,12 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 class GryphlineBatchHandlerTest extends TestCase
 {
-    public function testSkportCheckInBatchHandlerDispatchesProfileMessages(): void
+    public function testWebCheckInBatchHandlerDispatchesProfileMessages(): void
     {
         $repo = $this->createMock(GryphlineGameProfileRepository::class);
         $repo->expects($this->once())
             ->method('findEligibleProfileIds')
-            ->with('skportCheckIn', null)
+            ->with('webCheckIn', null)
             ->willReturn([
                 ['id' => 10, 'gameBiz' => 'endfield'],
                 ['id' => 20, 'gameBiz' => 'endfield'],
@@ -50,11 +50,11 @@ class GryphlineBatchHandlerTest extends TestCase
                 return $envelope;
             });
 
-        $handler = new SkportCheckInBatchHandler($repo, $bus, new NullLogger());
-        $handler(new SkportCheckInBatchMessage());
+        $handler = new WebCheckInBatchHandler($repo, $bus, new NullLogger());
+        $handler(new WebCheckInBatchMessage());
 
         $this->assertCount(2, $dispatched);
-        $this->assertInstanceOf(SkportCheckInProfileMessage::class, $dispatched[0]);
+        $this->assertInstanceOf(WebCheckInProfileMessage::class, $dispatched[0]);
         $this->assertSame(10, $dispatched[0]->getGameProfileId());
         $this->assertSame(20, $dispatched[1]->getGameProfileId());
         $this->assertSame([null, 5000], $delays, 'The players of a game start a few seconds apart');
@@ -141,12 +141,12 @@ class GryphlineBatchHandlerTest extends TestCase
         $this->assertSame(40, $dispatched[0]->getGameProfileId());
     }
 
-    public function testSkportMissedCheckInBatchHandlerDispatchesProfileMessages(): void
+    public function testWebMissedCheckInBatchHandlerDispatchesProfileMessages(): void
     {
         $repo = $this->createMock(GryphlineGameProfileRepository::class);
         $repo->expects($this->once())
             ->method("findEligibleProfileIds")
-            ->with("skportMissedCheckIn", null)
+            ->with("webMissedCheckIn", null)
             ->willReturn([
                 ["id" => 50, "gameBiz" => "endfield"],
             ]);
@@ -160,11 +160,11 @@ class GryphlineBatchHandlerTest extends TestCase
                 return new Envelope($msg);
             });
 
-        $handler = new SkportMissedCheckInBatchHandler($repo, $bus, new NullLogger());
-        $handler(new SkportMissedCheckInBatchMessage());
+        $handler = new WebMissedCheckInBatchHandler($repo, $bus, new NullLogger());
+        $handler(new WebMissedCheckInBatchMessage());
 
         $this->assertCount(1, $dispatched);
-        $this->assertInstanceOf(SkportMissedCheckInProfileMessage::class, $dispatched[0]);
+        $this->assertInstanceOf(WebMissedCheckInProfileMessage::class, $dispatched[0]);
         $this->assertSame(50, $dispatched[0]->getGameProfileId());
     }
 }

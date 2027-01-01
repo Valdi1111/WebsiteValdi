@@ -32,7 +32,7 @@ class NanokaCatalogService
     private ?array $zzzCatalog = null;
 
     public function __construct(
-        #[Target('hoyoverse.nanoka.client')]
+        #[Target('games.nanoka.client')]
         private readonly HttpClientInterface $httpClient,
         #[Target('hoyoverse.item_icons.cache')]
         private readonly CacheInterface $cache,

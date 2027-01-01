@@ -12,9 +12,12 @@ use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Exception\SkportAuthException;
 use App\GryphlineBundle\Exception\SkportUnavailableException;
 use App\GryphlineBundle\Message\Batch\CodeRedeemBatchMessage;
+use App\GryphlineBundle\Message\Profile\CodeRedeemProfileMessage;
 use App\GryphlineBundle\MessageHandler\Batch\CodeRedeemBatchHandler;
+use App\GryphlineBundle\MessageHandler\Profile\CodeRedeemProfileHandler;
 use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
 use App\GryphlineBundle\Service\ArknightsEndfieldService;
+use App\GryphlineBundle\Service\Code\RedemptionMemory;
 use App\GryphlineBundle\Service\SkportAuthService;
 use App\GryphlineBundle\Service\SkportSignerService;
 use App\GryphlineBundle\Service\SkportUtilsService;
@@ -26,14 +29,16 @@ use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\ObjectMapper\ObjectMapperInterface;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
 /**
- * Automatic redemption of the Endfield codes, with the real game service against a fake game-hub.gryphline.com. The
- * answers are those of Gryphline on 2027-01-01, except the success (code 0), which was never seen.
+ * Automatic redemption of the Endfield codes: the batch message, then the message of each profile, with the real game
+ * service against a fake game-hub.gryphline.com. The answers are those of Gryphline on 2027-01-01, except the success (code 0), which was never seen.
  */
-class CodeRedeemBatchHandlerTest extends TestCase
+class CodeRedeemHandlersTest extends TestCase
 {
     use GamesNotifierTestTrait;
 
@@ -74,6 +79,9 @@ class CodeRedeemBatchHandlerTest extends TestCase
 
     private bool $sendingFails = false;
 
+    /** @var list<CodeRedeemProfileMessage> messages of the last batch */
+    private array $queued = [];
+
     protected function setUp(): void
     {
         $this->cache = new ArrayAdapter();
@@ -95,7 +103,10 @@ class CodeRedeemBatchHandlerTest extends TestCase
         return $profile;
     }
 
-    private function runTask(): void
+    /**
+     * @param int $batches how many batches run before a worker reads the queue of the redemptions
+     */
+    private function runTask(int $batches = 1, int $secondsBetweenBatches = 0): void
     {
         $gryphline = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
             $this->assertSame('POST https://game-hub.gryphline.com/giftcode/api/redeem', $method . ' ' . $url);
@@ -121,7 +132,8 @@ class CodeRedeemBatchHandlerTest extends TestCase
         $game = new ArknightsEndfieldService(new MockHttpClient(), $gryphline, new SkportSignerService(), $auth, new SkportUtilsService(), $this->createStub(DenormalizerInterface::class), $this->createStub(ObjectMapperInterface::class), new NullLogger());
 
         $repository = $this->createStub(GryphlineGameProfileRepository::class);
-        $repository->method('findEligibleProfiles')->willReturn($this->profiles);
+        $repository->method('findEligibleProfileIds')->willReturn(array_map(static fn (GryphlineGameProfile $profile): array => ['id' => (int) $profile->getId(), 'gameBiz' => 'endfield'], $this->profiles));
+        $repository->method('find')->willReturnCallback(fn (int $id): ?GryphlineGameProfile => array_find($this->profiles, static fn (GryphlineGameProfile $profile): bool => $profile->getId() === $id));
         $notifier = $this->gamesNotifier(function (array $recipients, UniversalEmbed $embed): void {
             if ($this->sendingFails) {
                 $this->sendingFails = false;
@@ -133,7 +145,33 @@ class CodeRedeemBatchHandlerTest extends TestCase
         $embeds = new GameProfileEmbedFactory($this->clock);
         $manual = new ManualCodeNotifier($notifier, $embeds);
 
-        new CodeRedeemBatchHandler($repository, new ServiceLocator(['endfield' => static fn (): ArknightsEndfieldService => $game]), new RedeemCodeNotifier($source, $manual), $manual, $auth, $embeds, $notifier, $this->cache, $this->clock, new NullLogger())(new CodeRedeemBatchMessage());
+        $locator = new ServiceLocator(['endfield' => static fn (): ArknightsEndfieldService => $game]);
+        $memory = new RedemptionMemory($this->cache);
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (CodeRedeemProfileMessage $message): Envelope {
+            $this->queued[] = $message;
+
+            return new Envelope($message);
+        });
+
+        $this->queued = [];
+        $batch = new CodeRedeemBatchHandler($repository, $locator, new RedeemCodeNotifier($source, $manual), $memory, $bus, new NullLogger());
+        for ($i = 0; $i < $batches; ++$i) {
+            $batch(new CodeRedeemBatchMessage());
+            $this->clock->sleep($secondsBetweenBatches);
+        }
+
+        $handler = new CodeRedeemProfileHandler($repository, $locator, new NullLogger(), $notifier);
+        $handler->setRedemptionServices($memory, $manual, $auth, $embeds, $this->cache, $this->clock);
+        foreach ($this->queued as $message) {
+            try {
+                // As the queue gives it back
+                $handler(unserialize(serialize($message)));
+            } catch (\RuntimeException $e) {
+                // The worker keeps the failed message for a retry, and goes on with the next one
+                $this->assertSame('Queue not available.', $e->getMessage());
+            }
+        }
     }
 
     /**
@@ -162,8 +200,34 @@ class CodeRedeemBatchHandlerTest extends TestCase
 
         // 15 minutes later: no login, no call, no message
         $this->runTask();
+        $this->assertSame([], $this->queued);
         $this->assertCount(3, $this->redeemed);
         $this->assertSame(1, $this->logins);
+        $this->assertCount(1, $this->sent);
+    }
+
+    public function testAProfileHasOneMessageInTheQueue(): void
+    {
+        $this->codes = ['NEW'];
+        $this->answers = ['NEW' => self::REDEEMED];
+
+        $this->runTask(batches: 2);
+
+        $this->assertCount(1, $this->queued);
+        $this->assertCount(1, $this->redeemed);
+    }
+
+    public function testMessagesThatWaitedTogetherSendACodeOnce(): void
+    {
+        $this->cache = new ArrayAdapter(clock: $this->clock);
+        $this->codes = ['NEW'];
+        $this->answers = ['NEW' => self::REDEEMED];
+
+        // No worker reads the queue for more than the life of the key
+        $this->runTask(batches: 2, secondsBetweenBatches: 1801);
+
+        $this->assertCount(2, $this->queued);
+        $this->assertCount(1, $this->redeemed);
         $this->assertCount(1, $this->sent);
     }
 
@@ -313,6 +377,17 @@ class CodeRedeemBatchHandlerTest extends TestCase
         $this->answers = ['NEW' => self::REDEEMED];
         $this->runTask();
         $this->assertCount(1, $this->redeemed);
+    }
+
+    public function testALostLoginNotifiesEveryNewCode(): void
+    {
+        $this->codes = array_map(static fn (int $i): string => 'CODE' . $i, range(1, 12));
+        $this->token = new SkportAuthException('Endfield OAuth grant failed: token expired');
+
+        $this->runTask();
+
+        $this->assertCount(1, $this->sent);
+        $this->assertCount(12, self::codeFields($this->sent[0]));
     }
 
     public function testARunSendsTenCodesAtMost(): void

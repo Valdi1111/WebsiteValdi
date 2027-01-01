@@ -18,10 +18,6 @@ http_client:
                 'x-rpc-client_type': '5'
                 'x-rpc-language': 'en-us'
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36'
-        hoyoverse.redeemable_codes.client:
-            base_uri: 'https://api.ennead.cc'
-            # One message reads the lists of five games
-            timeout: 10
         hoyoverse.passport.client:
             base_uri: 'https://sg-public-api.hoyoverse.com'
             timeout: 30
@@ -34,13 +30,3 @@ http_client:
                 'x-rpc-device_name': 'Hoyoverse Integration'
                 'x-rpc-device_model': 'WebsiteValdi'
                 'Content-Type': 'application/json'
-        hoyoverse.nanoka.client:
-            base_uri: 'https://static.nanoka.cc'
-            timeout: 8
-            retry_failed:
-                max_retries: 1
-                delay: 500
-                http_codes: [ 429, 500, 502, 503, 504 ]
-            headers:
-                'Accept': 'application/json'
-                'User-Agent': 'WebsiteValdi/1.0'

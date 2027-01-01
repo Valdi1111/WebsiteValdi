@@ -2,6 +2,9 @@
 
 namespace App\Tests\HoyoverseBundle\Service\Code;
 
+use App\GamesBundle\Model\Code\CodeOutcome;
+use App\GamesBundle\Model\Code\RedeemCode;
+use App\GamesBundle\Service\Code\RedeemedCodes;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Exception\CodeRedeemFailedException;
@@ -12,6 +15,7 @@ use App\HoyoverseBundle\Service\Code\CodeRedeemThrottle;
 use App\HoyoverseBundle\Service\Code\HoyoverseCodeRedeemer;
 use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\HoyoverseBundle\Service\HonkaiImpact3rdService;
+use App\Tests\GamesBundle\Fixtures\InMemoryRedeemedCodeRepository;
 use App\Tests\HoyoverseBundle\CookieUtilsStubTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -26,8 +30,18 @@ class HoyoverseCodeRedeemerTest extends TestCase
 {
     use CookieUtilsStubTrait;
 
+    private const int PROFILE_ID = 7;
+
     /** @var list<string> codes sent to HoYoverse */
     private array $sent = [];
+    private InMemoryRedeemedCodeRepository $repository;
+    private RedeemedCodes $redeemedCodes;
+
+    protected function setUp(): void
+    {
+        $this->repository = new InMemoryRedeemedCodeRepository();
+        $this->redeemedCodes = new RedeemedCodes([$this->repository], new MockClock());
+    }
 
     private function createRedeemer(?CodeRedeemFailedException $error = null, bool $withTokens = true): HoyoverseCodeRedeemer
     {
@@ -59,12 +73,16 @@ class HoyoverseCodeRedeemerTest extends TestCase
             ]),
             $this->parsingCookieUtils($cookie),
             new CodeRedeemThrottle(new ArrayAdapter(), new LockFactory(new InMemoryStore()), new MockClock()),
+            $this->redeemedCodes,
         );
     }
 
     private static function profile(int $gameId = GenshinImpactService::GAME_ID): HoyoverseGameProfile
     {
-        return new HoyoverseGameProfile()->setAccount(new HoyoverseAccount()->setCookie('cookie'))->setGameId($gameId);
+        $profile = new HoyoverseGameProfile()->setAccount(new HoyoverseAccount()->setCookie('cookie'))->setGameId($gameId);
+        new \ReflectionProperty(HoyoverseGameProfile::class, 'id')->setValue($profile, self::PROFILE_ID);
+
+        return $profile;
     }
 
     public function testOnlyTheGamesWithAWebRedemptionAreSupported(): void
@@ -82,6 +100,30 @@ class HoyoverseCodeRedeemerTest extends TestCase
 
         $this->assertTrue($result->redeemed);
         $this->assertSame(['GENSHINGIFT'], $this->sent);
+        $this->assertSame(['GENSHINGIFT' => CodeOutcome::Redeemed->value], $this->repository->outcomes(self::PROFILE_ID));
+        $this->assertSame(0, $this->repository->codes[self::PROFILE_ID][0]->getAnswerCode());
+    }
+
+    public function testACodeLeftToThePlayerCanBeRedeemed(): void
+    {
+        $this->redeemedCodes->record(self::profile(), new RedeemCode('GENSHINGIFT', ['Primogem x60']), CodeOutcome::ByHand, -2011);
+
+        $this->createRedeemer()->redeem(self::profile(), 'GENSHINGIFT');
+
+        $this->assertSame(['GENSHINGIFT'], $this->sent);
+        $this->assertSame(['GENSHINGIFT' => CodeOutcome::Redeemed->value], $this->repository->outcomes(self::PROFILE_ID));
+        $this->assertSame(['Primogem x60'], $this->repository->codes[self::PROFILE_ID][0]->getRewards());
+    }
+
+    public function testARefusedCodeDoesNotChangeWhatTheAutomaticTaskSaved(): void
+    {
+        $this->redeemedCodes->record(self::profile(), new RedeemCode('GENSHINGIFT'), CodeOutcome::NotYet, -1071);
+
+        $this->createRedeemer(new CodeRedeemFailedException('refused')->setHoyolabRetcode(-2003))->redeem(self::profile(), 'GENSHINGIFT');
+
+        $this->assertSame(['GENSHINGIFT'], $this->sent);
+        $this->assertSame(['GENSHINGIFT' => CodeOutcome::NotYet->value], $this->repository->outcomes(self::PROFILE_ID));
+        $this->assertSame(-1071, $this->repository->codes[self::PROFILE_ID][0]->getAnswerCode());
     }
 
     /**
@@ -106,6 +148,7 @@ class HoyoverseCodeRedeemerTest extends TestCase
 
         $this->assertFalse($result->redeemed);
         $this->assertSame($expected, $result->message);
+        $this->assertSame([], $this->repository->codes);
     }
 
     public function testAnAccountWithoutRedemptionTokensGetsTheRedemptionLinkWithoutAnApiCall(): void
@@ -115,5 +158,6 @@ class HoyoverseCodeRedeemerTest extends TestCase
         $this->assertFalse($result->redeemed);
         $this->assertStringContainsString('(https://genshin.hoyoverse.com/en/gift?code=GENSHINGIFT)', $result->message);
         $this->assertSame([], $this->sent);
+        $this->assertSame([], $this->repository->codes);
     }
 }

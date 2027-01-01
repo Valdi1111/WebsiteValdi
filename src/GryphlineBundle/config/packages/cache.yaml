@@ -19,7 +19,7 @@ cache:
         gryphline.ake_catalog.cache:
             adapter: cache.adapter.filesystem
             default_lifetime: 0
-        # Redeem codes already sent or notified per game profile: never expire, some codes stay active for years
-        gryphline.code_notifications.cache:
+        # Redemptions of the codes in progress: the profiles in the queue, the refused logins. What was redeemed is in the
+        # database (RedeemedCodes)
+        gryphline.redeem_attempts.cache:
             adapter: cache.adapter.filesystem
-            default_lifetime: 0

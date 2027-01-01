@@ -1,7 +1,8 @@
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
-import { ReloadOutlined } from "@ant-design/icons";
-import { Button, Card, Empty, Space, Table, Tooltip, Typography } from "antd";
+import CodesCard from "@GamesBundle/components/codes/CodesCard";
+import CodeText from "@GamesBundle/components/codes/CodeText";
+import { Empty, Space, Table, Tooltip, Typography } from "antd";
 import { DateTime } from "luxon";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
@@ -25,7 +26,7 @@ function RedeemedAt({ redeemedAt }) {
 }
 
 /**
- * The codes that the role has redeemed, below the shared code page of the games (CodesPage of GamesBundle).
+ * The codes that the role has redeemed, in the shared code page of the games (CodesPage of GamesBundle).
  *
  * They come from Elementa Games, and include the ones redeemed from the official page or in game. Their times are shown in
  * the viewer's local time (see RedeemedAt).
@@ -81,11 +82,7 @@ export default function RedemptionHistory({ accountId, gameProfileId, redeemedCo
             title: "Code",
             dataIndex: "code",
             key: "code",
-            render: (code) => (
-                <Text copyable={{ text: code }} style={{ fontFamily: "monospace", wordBreak: "break-all" }}>
-                    {code}
-                </Text>
-            ),
+            render: (code) => <CodeText code={code} />,
         },
         {
             title: "Redeemed at",
@@ -95,29 +92,13 @@ export default function RedemptionHistory({ accountId, gameProfileId, redeemedCo
         },
     ];
 
-    const historyEmptyText = historyFailed ? (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="The redemption history could not be loaded.">
-            <Button icon={<ReloadOutlined />} onClick={() => loadHistory(history.page)}>
-                Retry
-            </Button>
-        </Empty>
-    ) : (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No codes redeemed yet" />
-    );
-
     return (
-        <Card
-            size={isMobile ? "small" : undefined}
+        <CodesCard
             title="Redemption history"
-            extra={
-                <Button
-                    type="text"
-                    icon={<ReloadOutlined />}
-                    loading={loadingHistory}
-                    onClick={() => loadHistory(history.page)}
-                    aria-label="Reload history"
-                />
-            }
+            reloadLabel="Reload history"
+            reloading={loadingHistory}
+            onReload={() => loadHistory(history.page)}
+            error={historyFailed ? "The redemption history could not be loaded." : null}
         >
             <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
                 <Text type="secondary">
@@ -130,7 +111,7 @@ export default function RedemptionHistory({ accountId, gameProfileId, redeemedCo
                     columns={columns}
                     dataSource={history.items}
                     loading={loadingHistory}
-                    locale={{ emptyText: historyEmptyText }}
+                    locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No codes redeemed yet" /> }}
                     pagination={{
                         current: history.page,
                         pageSize: history.limit,
@@ -144,6 +125,6 @@ export default function RedemptionHistory({ accountId, gameProfileId, redeemedCo
                     onChange={(pagination) => loadHistory(pagination.current)}
                 />
             </Space>
-        </Card>
+        </CodesCard>
     );
 }

@@ -2,9 +2,12 @@
 
 namespace App\HoyoverseBundle\Service\Code;
 
+use App\GamesBundle\Model\Code\CodeOutcome;
 use App\GamesBundle\Model\Code\CodeRedeemerInterface;
 use App\GamesBundle\Model\Code\CodeRedeemResult;
+use App\GamesBundle\Model\Code\RedeemCode;
 use App\GamesBundle\Model\Game\GameProfileInterface;
+use App\GamesBundle\Service\Code\RedeemedCodes;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Exception\CodeRedeemFailedException;
 use App\HoyoverseBundle\Model\Game\GameInterface;
@@ -18,8 +21,9 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
 /**
  * Codes typed by the user, for the games with a web redemption (Genshin Impact, Honkai: Star Rail, Zenless Zone Zero).
  *
- * The code is not looked up in the history of the automatic task: that history also holds codes that failed (game level
- * too low, not active yet), which the user may want to try again.
+ * The code is not looked up among the ones already processed: some of them failed (game level too low, not active yet), and
+ * the user may want to try them again. Only a code that HoYoverse accepts is saved: a refused one could stop the automatic
+ * task from trying it.
  */
 class HoyoverseCodeRedeemer implements CodeRedeemerInterface
 {
@@ -31,6 +35,7 @@ class HoyoverseCodeRedeemer implements CodeRedeemerInterface
         private readonly ServiceCollectionInterface $locatorByGameId,
         private readonly HoyolabCookieUtilsService $cookieUtils,
         private readonly CodeRedeemThrottle $throttle,
+        private readonly RedeemedCodes $redeemedCodes,
     ) {
     }
 
@@ -69,6 +74,8 @@ class HoyoverseCodeRedeemer implements CodeRedeemerInterface
                 default => $e->getHoyolabMessage() ?: sprintf('HoYoverse refused the code (%d).', $e->getHoyolabRetcode()),
             });
         }
+
+        $this->redeemedCodes->record($profile, new RedeemCode($code), CodeOutcome::Redeemed, 0);
 
         return CodeRedeemResult::redeemed('Code redeemed: the rewards arrive in the in-game mail.');
     }

@@ -2,13 +2,13 @@
 
 namespace App\HoyoverseBundle\Status;
 
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\GamesBundle\Model\Game\HasDailiesInterface;
 use App\GamesBundle\Model\Game\HasEndgamesInterface;
 use App\GamesBundle\Model\Game\HasStaminaInterface;
 use App\GamesBundle\Model\Game\HasWeekliesInterface;
 use App\GamesBundle\Model\Profile\ProfileSetting;
 use App\GamesBundle\Model\Profile\ProfileSettingKind;
-use App\HoyoverseBundle\Model\Game\HasCodeRedemptionInterface;
 use App\HoyoverseBundle\Model\Game\HasDiaryInterface;
 use App\HoyoverseBundle\Model\Game\HasExpeditionsInterface;
 use App\HoyoverseBundle\Model\Game\HasHilichurlInterface;
@@ -35,7 +35,7 @@ final class HoyoverseProfileSettings
         return [
             new ProfileSetting('check_in', 'Daily check-in', ProfileSettingKind::Automation, HasHoyolabCheckInInterface::class, 'webCheckIn'),
             new ProfileSetting('missed_check_in', 'Missed check-in', ProfileSettingKind::Automation, HasHoyolabCheckInInterface::class, 'webMissedCheckIn'),
-            new ProfileSetting('code_redeem', 'Code redemption', ProfileSettingKind::Automation, HasCodeRedemptionInterface::class, 'codeRedeem'),
+            new ProfileSetting('code_redeem', 'Code redemption', ProfileSettingKind::Automation, HasCodeNotificationsInterface::class, 'codeRedeem'),
             new ProfileSetting('stamina', 'Stamina reminder', ProfileSettingKind::Reminder, HasStaminaInterface::class, 'staminaCheck', 'staminaThreshold'),
             new ProfileSetting('expeditions', 'Expeditions reminder', ProfileSettingKind::Reminder, HasExpeditionsInterface::class, 'expeditionsCheck'),
             new ProfileSetting('realm_currency', 'Realm currency reminder', ProfileSettingKind::Reminder, HasRealmCurrencyInterface::class, 'realmCurrencyCheck', 'realmCurrencyThreshold'),

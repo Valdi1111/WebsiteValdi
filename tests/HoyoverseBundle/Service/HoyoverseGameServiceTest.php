@@ -2,10 +2,14 @@
 
 namespace App\Tests\HoyoverseBundle\Service;
 
-use App\HoyoverseBundle\Exception\RetrieveRedeemableCodesException;
+use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
+use App\HoyoverseBundle\Exception\CodeRedeemFailedException;
 use App\HoyoverseBundle\Model\Notes\GenshinImpactNotes;
 use App\HoyoverseBundle\Model\Notes\HonkaiStarRailNotes;
 use App\HoyoverseBundle\Model\Notes\ZenlessZoneZeroNotes;
+use App\HoyoverseBundle\Model\ParsedCookie;
+use App\HoyoverseBundle\Model\RedeemableCode;
+use App\HoyoverseBundle\Model\RuntimeAccountData;
 use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\HoyoverseBundle\Service\HonkaiImpact3rdService;
 use App\HoyoverseBundle\Service\HonkaiStarRailService;
@@ -30,6 +34,7 @@ class HoyoverseGameServiceTest extends TestCase
         $this->assertSame(360, $service->getRegenRate());
         $this->assertSame(HonkaiStarRailNotes::class, $service->getNotesClass());
         $this->assertStringContainsString('hkrpg', $service->getUrlNotes());
+        $this->assertSame('/codes/starrail', $service->getRedeemCodesPath());
     }
 
     public function testZenlessZoneZeroServiceMetadata(): void
@@ -43,6 +48,7 @@ class HoyoverseGameServiceTest extends TestCase
         $this->assertSame(360, $service->getRegenRate());
         $this->assertSame(ZenlessZoneZeroNotes::class, $service->getNotesClass());
         $this->assertStringContainsString('zzz', $service->getUrlNotes());
+        $this->assertSame('/codes/zenless', $service->getRedeemCodesPath());
     }
 
     public function testGenshinImpactServiceMetadata(): void
@@ -56,6 +62,7 @@ class HoyoverseGameServiceTest extends TestCase
         $this->assertSame(480, $service->getRegenRate());
         $this->assertSame(GenshinImpactNotes::class, $service->getNotesClass());
         $this->assertStringContainsString('genshin', $service->getUrlNotes());
+        $this->assertSame('/codes/genshin', $service->getRedeemCodesPath());
     }
 
     public function testHonkaiImpact3rdServiceMetadata(): void
@@ -65,6 +72,7 @@ class HoyoverseGameServiceTest extends TestCase
         $this->assertSame(1, HonkaiImpact3rdService::getGameId());
         $this->assertSame('bh3_global', HonkaiImpact3rdService::getGameBiz());
         $this->assertSame('Honkai Impact 3rd', $service->getGameName());
+        $this->assertSame('/mihoyo/honkai/codes', $service->getRedeemCodesPath());
     }
 
     public function testTearsOfThemisServiceMetadata(): void
@@ -74,6 +82,7 @@ class HoyoverseGameServiceTest extends TestCase
         $this->assertSame(0, TearsOfThemisService::getGameId());
         $this->assertSame('nxx_global', TearsOfThemisService::getGameBiz());
         $this->assertSame('Tears of Themis', $service->getGameName());
+        $this->assertSame('/mihoyo/themis/codes', $service->getRedeemCodesPath());
     }
 
     public function testMalformedJsonIncludesHttpStatusCodeInLogAndException(): void
@@ -88,14 +97,15 @@ class HoyoverseGameServiceTest extends TestCase
             );
 
         $service = new GenshinImpactService($logger);
-        $service->setRedeemableCodesClient(new MockHttpClient([
+        $service->setHoyolabClient(new MockHttpClient([
             new MockResponse('<html>Cloudflare 1033</html>', ['http_code' => 530]),
         ]));
+        $account = new RuntimeAccountData()->setParsedCookie(new ParsedCookie())->setGameProfile(new HoyoverseGameProfile());
 
         try {
-            $service->fetchRedeemableCodes();
-            $this->fail('Expected RetrieveRedeemableCodesException to be thrown.');
-        } catch (RetrieveRedeemableCodesException $e) {
+            $service->redeemCode($account, new RedeemableCode()->setCode('GENSHINGIFT'));
+            $this->fail('Expected CodeRedeemFailedException to be thrown.');
+        } catch (CodeRedeemFailedException $e) {
             $this->assertSame(530, $e->getHoyolabStatusCode());
             $this->assertStringStartsWith('Malformed JSON response (HTTP 530):', $e->getMessage());
         }

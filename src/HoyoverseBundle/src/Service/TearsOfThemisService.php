@@ -2,10 +2,9 @@
 
 namespace App\HoyoverseBundle\Service;
 
-use App\HoyoverseBundle\Model\Game\CodeRedemptionTrait;
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\GameService;
-use App\HoyoverseBundle\Model\Game\HasCodeRedemptionInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
@@ -14,10 +13,8 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 #[AsAlias(GameInterface::class, target: self::TYPE)]
 #[AutoconfigureTag(name: 'hoyoverse.game.id', attributes: ['key' => self::GAME_ID])]
 #[AutoconfigureTag(name: 'hoyoverse.game.biz', attributes: ['key' => self::GAME_BIZ])]
-class TearsOfThemisService extends GameService implements HasCodeRedemptionInterface
+class TearsOfThemisService extends GameService implements HasCodeNotificationsInterface
 {
-    use CodeRedemptionTrait;
-
     public const string TYPE = "tear-of-themis";
     public const string GAME_BIZ = "nxx_global";
     public const int GAME_ID = 0;
@@ -90,13 +87,13 @@ class TearsOfThemisService extends GameService implements HasCodeRedemptionInter
         return "Already signed in today";
     }
 
-    public function getCodeRedemptionManualReason(): string
+    public function getRedeemCodeInstructions(): string
     {
         return "Redeem this code from the in-game Exchange menu.";
     }
 
-    public function getUrlFetchRedeemableCodes(): string
+    public function getRedeemCodesPath(): string
     {
-        return "https://api.ennead.cc/mihoyo/themis/codes";
+        return '/mihoyo/themis/codes';
     }
 }

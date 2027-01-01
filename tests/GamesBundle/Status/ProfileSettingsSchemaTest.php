@@ -10,9 +10,8 @@ use App\GamesBundle\Model\Game\HasWeekliesInterface;
 use App\GamesBundle\Model\Profile\ProfileSetting;
 use App\GryphlineBundle\Model\Game\HasAutoPullImportInterface;
 use App\GryphlineBundle\Model\Game\HasCheckInInterface;
-use App\GryphlineBundle\Model\Game\HasCodeRedemptionInterface as GryphlineHasCodeRedemptionInterface;
+use App\GryphlineBundle\Model\Game\HasCodeRedemptionInterface;
 use App\GryphlineBundle\Status\GryphlineProfileSettings;
-use App\HoyoverseBundle\Model\Game\HasCodeRedemptionInterface;
 use App\HoyoverseBundle\Model\Game\HasDiaryInterface;
 use App\HoyoverseBundle\Model\Game\HasExpeditionsInterface;
 use App\HoyoverseBundle\Model\Game\HasHilichurlInterface;
@@ -40,7 +39,7 @@ class ProfileSettingsSchemaTest extends TestCase
     {
         $this->assertSame([
             HasHoyolabCheckInInterface::class => ['webCheckIn', 'webMissedCheckIn'],
-            HasCodeRedemptionInterface::class => ['codeRedeem'],
+            HasCodeNotificationsInterface::class => ['codeRedeem'],
             HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
             HasExpeditionsInterface::class => ['expeditionsCheck'],
             HasRealmCurrencyInterface::class => ['realmCurrencyCheck', 'realmCurrencyThreshold'],
@@ -60,7 +59,7 @@ class ProfileSettingsSchemaTest extends TestCase
     {
         $this->assertSame([
             HasCheckInInterface::class => ['webCheckIn', 'webMissedCheckIn'],
-            GryphlineHasCodeRedemptionInterface::class => ['codeRedeem'],
+            HasCodeRedemptionInterface::class => ['codeRedeem'],
             HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
             HasDailiesInterface::class => ['dailiesCheck'],
             HasWeekliesInterface::class => ['weekliesCheck'],

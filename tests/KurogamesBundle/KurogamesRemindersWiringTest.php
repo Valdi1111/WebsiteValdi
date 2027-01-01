@@ -2,9 +2,7 @@
 
 namespace App\Tests\KurogamesBundle;
 
-use App\KurogamesBundle\MessageHandler\Batch\CodeRedeemBatchHandler;
 use App\KurogamesBundle\MessageHandler\Batch\TokenRefreshBatchHandler;
-use App\KurogamesBundle\MessageHandler\Profile\CodeRedeemProfileHandler;
 use App\KurogamesBundle\Service\WutheringWavesService;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\AbstractAdapter;
@@ -12,7 +10,7 @@ use Symfony\Component\Cache\Adapter\TraceableAdapter;
 
 /**
  * What the container gives the reminders: the notes cache and the session of the game service (setter injection),
- * and a pool of notified codes and accounts that never forgets.
+ * and a pool of notified accounts that never forgets.
  */
 class KurogamesRemindersWiringTest extends KernelTestCase
 {
@@ -26,15 +24,15 @@ class KurogamesRemindersWiringTest extends KernelTestCase
         }
     }
 
-    public function testNotifiedCodesAndAccountsShareAPoolWithoutExpiry(): void
+    public function testNotifiedAccountsAreInAPoolWithoutExpiry(): void
     {
         $container = static::getContainer();
-        $pool = $container->get('kurogames.code_notifications.cache');
+        $pool = $container->get('games.reminders.cache');
 
-        foreach ([CodeRedeemBatchHandler::class, CodeRedeemProfileHandler::class, TokenRefreshBatchHandler::class] as $handler) {
-            $this->assertSame($pool, (new \ReflectionProperty($handler, 'cache'))->getValue($container->get($handler)), $handler);
-        }
-        // A code can stay active for years: an expiry would notify it again
+        $this->assertSame($pool, (new \ReflectionProperty(TokenRefreshBatchHandler::class, 'cache'))->getValue($container->get(TokenRefreshBatchHandler::class)));
+        // The other providers use the same pool
+        $this->assertSame('kurogames_token_failure_notified_7', TokenRefreshBatchHandler::getFailureNotifiedKey(7));
+        // An account can wait for a new login for months: an expiry would notify it again
         $adapter = $pool instanceof TraceableAdapter ? $pool->getPool() : $pool;
         $this->assertInstanceOf(AbstractAdapter::class, $adapter);
         $this->assertSame(0, (new \ReflectionProperty(AbstractAdapter::class, 'defaultLifetime'))->getValue($adapter));

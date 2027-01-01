@@ -4,16 +4,21 @@ import ProfilePageHeader from "@GamesBundle/components/ProfilePageHeader";
 import SpinComponent from "@CoreBundle/components/SpinComponent";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
+import CodeHistory from "@GamesBundle/components/codes/CodeHistory";
+import CodesToRedeem from "@GamesBundle/components/codes/CodesToRedeem";
+import useProfileCodes from "@GamesBundle/components/codes/useProfileCodes";
 import { ArrowLeftOutlined, GiftOutlined } from "@ant-design/icons";
 import {
     Alert,
     Button,
     Card,
+    Col,
     Empty,
     Flex,
     Form,
     Grid,
     Input,
+    Row,
     Space,
     Typography,
 } from "antd";
@@ -142,20 +147,7 @@ function RedeemCodeCard({ accountId, gameProfileId, initialCode, isMobile, refus
     );
 }
 
-/**
- * Code redemption page of a game profile, for the profiles with `supports_code_redeem`. A provider adds it with an entry of
- * `extraRoutes`, and its API answers POST .../codes/redeem with {status, code, message}: the status "redeemed", or any other
- * one with the reason in the message.
- *
- * `?code=XXXX` prefills the input (same link format as the official pages) without redeeming.
- *
- * @param {Object} props
- * @param {(code: string) => string} [props.refusedTitle] what is said of a code that was not redeemed
- * @param {string} [props.sessionRefusedTitle] for a provider that answers 409 when the account has to log in again
- * @param {React.ComponentType<{accountId: string, gameProfileId: string, redeemedCount: number, isMobile: boolean, onSessionRefused: () => void}>} [props.History]
- *     the codes that the role has redeemed, for a provider that knows them; it reads them again when `redeemedCount` changes
- */
-export default function CodesPage({ refusedTitle = (code) => `Code ${code} was not redeemed`, sessionRefusedTitle, History }) {
+function ProfileCodesPage({ refusedTitle = (code) => `Code ${code} was not redeemed`, sessionRefusedTitle, History }) {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
     const gap = usePageGap(24);
@@ -187,6 +179,8 @@ export default function CodesPage({ refusedTitle = (code) => `Code ${code} was n
     }, [api, accountId, gameProfileId]);
 
     const supportsCodeRedeem = Boolean(profile?.supports_code_redeem);
+    const hasCodes = Boolean(profile?.has_codes);
+    const profileCodes = useProfileCodes(hasCodes ? profile.id : null, redeemedCount);
 
     const handleRedeemed = (data) => {
         setSessionRefused(false);
@@ -209,7 +203,7 @@ export default function CodesPage({ refusedTitle = (code) => `Code ${code} was n
         return <SpinComponent loading size="large" />;
     }
 
-    if (!profile || !supportsCodeRedeem) {
+    if (!profile || (!supportsCodeRedeem && !hasCodes)) {
         return (
             <PageBody>
                 <Button icon={<ArrowLeftOutlined />} onClick={goBack}>
@@ -242,7 +236,7 @@ export default function CodesPage({ refusedTitle = (code) => `Code ${code} was n
             />
 
             <PageBody>
-                <Flex vertical gap={gap} style={{ maxWidth: 820, margin: "0 auto" }}>
+                <Flex vertical gap={gap}>
                     {sessionRefused && (
                         <Alert
                             type="error"
@@ -257,27 +251,60 @@ export default function CodesPage({ refusedTitle = (code) => `Code ${code} was n
                         />
                     )}
 
-                    <RedeemCodeCard
-                        accountId={accountId}
-                        gameProfileId={gameProfileId}
-                        initialCode={initialCode}
-                        isMobile={isMobile}
-                        refusedTitle={refusedTitle}
-                        onRedeemed={handleRedeemed}
-                        onSessionRefused={refuseSession}
-                    />
-
-                    {History && (
-                        <History
-                            accountId={accountId}
-                            gameProfileId={gameProfileId}
-                            redeemedCount={redeemedCount}
-                            isMobile={isMobile}
-                            onSessionRefused={refuseSession}
-                        />
-                    )}
+                    <Row gutter={[gap, gap]}>
+                        <Col xs={24} xl={12}>
+                            <Flex vertical gap={gap}>
+                                {supportsCodeRedeem && (
+                                    <RedeemCodeCard
+                                        accountId={accountId}
+                                        gameProfileId={gameProfileId}
+                                        initialCode={initialCode}
+                                        isMobile={isMobile}
+                                        refusedTitle={refusedTitle}
+                                        onRedeemed={handleRedeemed}
+                                        onSessionRefused={refuseSession}
+                                    />
+                                )}
+                                {hasCodes && <CodesToRedeem {...profileCodes} />}
+                            </Flex>
+                        </Col>
+                        <Col xs={24} xl={12}>
+                            {hasCodes && !profileCodes.failed && <CodeHistory {...profileCodes} />}
+                            {History && (
+                                <History
+                                    accountId={accountId}
+                                    gameProfileId={gameProfileId}
+                                    redeemedCount={redeemedCount}
+                                    isMobile={isMobile}
+                                    onSessionRefused={refuseSession}
+                                />
+                            )}
+                        </Col>
+                    </Row>
                 </Flex>
             </PageBody>
         </div>
     );
+}
+
+/**
+ * Page of the redeem codes of a game profile, the same for every provider (ProviderScope):
+ * - the form, for the profiles with `supports_code_redeem`. The API of the provider answers POST .../codes/redeem with
+ *   {status, code, message}: the status "redeemed", or any other one with the reason in the message;
+ * - the codes to redeem by hand and the history, for the profiles with `has_codes`.
+ *
+ * `?code=XXXX` prefills the input (same link format as the official pages) without redeeming.
+ *
+ * @param {Object} props the `codesPage` of the provider descriptor
+ * @param {(code: string) => string} [props.refusedTitle] what is said of a code that was not redeemed
+ * @param {string} [props.sessionRefusedTitle] for a provider that answers 409 when the account has to log in again
+ * @param {React.ComponentType<{accountId: string, gameProfileId: string, redeemedCount: number, isMobile: boolean, onSessionRefused: () => void}>} [props.History]
+ *     the codes that the role has redeemed, for a provider that knows them, without `has_codes`; it reads them again when
+ *     `redeemedCount` changes
+ */
+export default function CodesPage(props) {
+    const { accountId, gameProfileId } = useParams();
+
+    // The history of the browser can go from the codes of a profile to the ones of another: nothing of the first may stay
+    return <ProfileCodesPage key={`${accountId}-${gameProfileId}`} {...props} />;
 }

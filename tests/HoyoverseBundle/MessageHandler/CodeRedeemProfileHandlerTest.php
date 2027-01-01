@@ -4,6 +4,9 @@ namespace App\Tests\HoyoverseBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\GamesBundle\Model\Code\CodeOutcome;
+use App\GamesBundle\Model\Code\RedeemCode;
+use App\GamesBundle\Service\Code\RedeemedCodes;
 use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
@@ -16,6 +19,7 @@ use App\HoyoverseBundle\Model\RuntimeAccountData;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
 use App\HoyoverseBundle\Service\Code\CodeRedeemThrottle;
 use App\HoyoverseBundle\Service\GenshinImpactService;
+use App\Tests\GamesBundle\Fixtures\InMemoryRedeemedCodeRepository;
 use App\Tests\HoyoverseBundle\CookieUtilsStubTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -23,14 +27,16 @@ use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 
 /**
  * Outcome of a single code redemption: success and uncertain terminal errors notify the user, expected outcomes
- * (already claimed, expired, invalid, region-locked...) are only marked as processed, the cooldown and a HoYoverse that
- * does not answer go back to Messenger and notify once, after two hours, the other refusals go back to Messenger and
- * notify once, at the third.
+ * (already claimed, expired, invalid, region-locked...) are only saved, the cooldown and a HoYoverse that does not answer
+ * go back to Messenger and notify once, after two hours, the other refusals go back to Messenger and notify once, at the
+ * third.
  */
 class CodeRedeemProfileHandlerTest extends TestCase
 {
@@ -38,18 +44,22 @@ class CodeRedeemProfileHandlerTest extends TestCase
 
     private const int PROFILE_ID = 7;
     private const string CODE = 'GENSHINGIFT';
-    private const string REDEEMED_KEY = 'redeemed_7_GENSHINGIFT';
     private const string PENDING_KEY = 'pending_7_GENSHINGIFT';
 
     /** @var list<UniversalEmbed> */
     private array $notifications = [];
     private ArrayAdapter $cache;
     private MockClock $clock;
+    private InMemoryRedeemedCodeRepository $repository;
+    private RedeemedCodes $redeemedCodes;
+    private int $sent = 0;
 
     protected function setUp(): void
     {
         $this->cache = new ArrayAdapter();
         $this->clock = new MockClock('2027-01-02 10:00:00');
+        $this->repository = new InMemoryRedeemedCodeRepository();
+        $this->redeemedCodes = new RedeemedCodes([$this->repository], $this->clock);
         // Queued by the batch handler before dispatching the message
         $pending = $this->cache->getItem(self::PENDING_KEY)->set(true);
         $this->cache->save($pending);
@@ -79,24 +89,30 @@ class CodeRedeemProfileHandlerTest extends TestCase
     {
         // Real game service (static getGameId() cannot be stubbed), with the API call replaced
         $genshin = new class(new NullLogger()) extends GenshinImpactService {
-            public ?int $retcode = null;
-            public bool $unreachable = false;
+            public ?\Closure $onRedeem = null;
 
             public function redeemCode(RuntimeAccountData $account, RedeemableCode $redeemableCode): void
             {
-                if ($this->unreachable) {
-                    throw new CodeRedeemFailedException('Network exception: Idle timeout reached');
-                }
-                if ($this->retcode !== null) {
-                    throw new CodeRedeemFailedException("API returned error retcode [{$this->retcode}]")
-                        ->setHoyolabRetcode($this->retcode)
-                        ->setHoyolabMessage('API message');
-                }
+                ($this->onRedeem)();
             }
         };
-        $genshin->retcode = $retcode;
-        $genshin->unreachable = $unreachable;
+        $genshin->onRedeem = function () use ($retcode, $unreachable): void {
+            ++$this->sent;
+            if ($unreachable) {
+                throw new CodeRedeemFailedException('Network exception: Idle timeout reached');
+            }
+            if ($retcode !== null) {
+                throw new CodeRedeemFailedException("API returned error retcode [{$retcode}]")
+                    ->setHoyolabRetcode($retcode)
+                    ->setHoyolabMessage('API message');
+            }
+        };
 
+        $this->handle($genshin);
+    }
+
+    private function handle(GenshinImpactService $genshin): void
+    {
         $repository = $this->createStub(HoyoverseGameProfileRepository::class);
         $repository->method('find')->willReturn(self::profile());
 
@@ -113,11 +129,27 @@ class CodeRedeemProfileHandlerTest extends TestCase
             $notificationService,
         );
         $handler->setCache($this->cache);
+        $handler->setRedeemedCodes($this->redeemedCodes);
         $handler->setThrottle(new CodeRedeemThrottle($this->cache, new LockFactory(new InMemoryStore()), new MockClock()));
         $handler->setEmbedFactory(new GameProfileEmbedFactory($this->clock));
 
         $code = (new RedeemableCode())->setCode(self::CODE)->setRewards(['Primogem x60']);
         $handler(new CodeRedeemProfileMessage(self::PROFILE_ID, $code));
+    }
+
+    private function assertSaved(?CodeOutcome $outcome, ?int $answerCode): void
+    {
+        $this->assertCount(1, $this->repository->codes[self::PROFILE_ID] ?? []);
+        $saved = $this->repository->codes[self::PROFILE_ID][0];
+        $this->assertSame(self::CODE, $saved->getCode());
+        $this->assertSame($outcome, $saved->getOutcome());
+        $this->assertSame($answerCode, $saved->getAnswerCode());
+        $this->assertSame(['Primogem x60'], $saved->getRewards());
+    }
+
+    private function assertNotSaved(): void
+    {
+        $this->assertSame([], $this->repository->codes);
     }
 
     public function testSuccessNotifiesTheRewards(): void
@@ -126,30 +158,61 @@ class CodeRedeemProfileHandlerTest extends TestCase
 
         $this->assertCount(1, $this->notifications);
         $this->assertSame('Code Successfully Redeemed!', $this->notifications[0]->getDescription());
-        $this->assertTrue($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertSaved(CodeOutcome::Redeemed, 0);
         $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
     }
 
+    /**
+     * @return iterable<string, array{int, CodeOutcome}>
+     */
     public static function silentRetcodes(): iterable
     {
-        yield 'expired' => [-2001];
-        yield 'invalid' => [-2003];
-        yield 'invalid (genshin.py)' => [-2004];
-        yield 'usage limit reached' => [-2006];
-        yield 'region not eligible' => [-2008];
-        yield 'game level too low' => [-2011];
-        yield 'already in use' => [-2017];
-        yield 'already used' => [-2018];
-        yield 'game level too low (other code)' => [-2021];
+        yield 'expired' => [-2001, CodeOutcome::Refused];
+        yield 'invalid' => [-2003, CodeOutcome::Refused];
+        yield 'invalid (genshin.py)' => [-2004, CodeOutcome::Refused];
+        yield 'usage limit reached' => [-2006, CodeOutcome::Refused];
+        yield 'region not eligible' => [-2008, CodeOutcome::Refused];
+        yield 'game level too low' => [-2011, CodeOutcome::ByHand];
+        yield 'already in use' => [-2017, CodeOutcome::AlreadyUsed];
+        yield 'already used' => [-2018, CodeOutcome::AlreadyUsed];
+        yield 'game level too low (other code)' => [-2021, CodeOutcome::ByHand];
     }
 
     #[DataProvider('silentRetcodes')]
-    public function testExpectedOutcomesAreMarkedAsProcessedWithoutNotifying(int $retcode): void
+    public function testExpectedOutcomesAreSavedWithoutNotifyingAndNotSentAgain(int $retcode, CodeOutcome $outcome): void
     {
         $this->redeem($retcode);
 
         $this->assertSame([], $this->notifications);
-        $this->assertTrue($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertSaved($outcome, $retcode);
+        $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
+
+        $this->redeem($retcode);
+        $this->assertSame(1, $this->sent);
+    }
+
+    public function testTheAnswerAboutTheUsageLimitIsSavedWithoutNotifying(): void
+    {
+        $genshin = new GenshinImpactService(new NullLogger());
+        // The answer of 2027-01-01
+        $genshin->setHoyolabClient(new MockHttpClient(new JsonMockResponse(['data' => null, 'message' => 'This redemption code has reached its max usage limit.', 'retcode' => -2006])));
+
+        $this->handle($genshin);
+
+        $this->assertSame([], $this->notifications);
+        $this->assertSaved(CodeOutcome::Refused, -2006);
+        $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
+    }
+
+    public function testACodeThatThePlayerMarkedAsRedeemedIsNotSent(): void
+    {
+        $this->redeemedCodes->confirm(self::profile(), new RedeemCode(self::CODE, ['Primogem x60']));
+
+        $this->redeem(null);
+
+        $this->assertSame(0, $this->sent);
+        $this->assertSame([], $this->notifications);
+        $this->assertSaved(null, null);
         $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
     }
 
@@ -160,14 +223,17 @@ class CodeRedeemProfileHandlerTest extends TestCase
     }
 
     #[DataProvider('terminalRetcodes')]
-    public function testTerminalErrorIsMarkedAsProcessedAndNotified(int $retcode): void
+    public function testTerminalErrorIsNotifiedAndNotSentAgain(int $retcode): void
     {
         $this->redeem($retcode);
 
         $this->assertCount(1, $this->notifications);
         $this->assertStringContainsString("Code Redeem Failed! (API message {$retcode})", $this->notifications[0]->getDescription());
-        $this->assertTrue($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertSaved(CodeOutcome::ByHand, $retcode);
         $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
+
+        $this->redeem($retcode);
+        $this->assertSame(1, $this->sent);
     }
 
     public function testCooldownIsRetriedWithoutNotifying(): void
@@ -181,7 +247,7 @@ class CodeRedeemProfileHandlerTest extends TestCase
 
         $this->assertSame([], $this->notifications);
         // Not processed: the next batch run queues the code again
-        $this->assertFalse($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertNotSaved();
         $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
     }
 
@@ -191,7 +257,7 @@ class CodeRedeemProfileHandlerTest extends TestCase
         $this->redeem(10307);
 
         $this->assertSame([], $this->notifications);
-        $this->assertFalse($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertNotSaved();
         $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
     }
 
@@ -208,7 +274,7 @@ class CodeRedeemProfileHandlerTest extends TestCase
 
         $this->assertSame([], $this->notifications);
         // The next batch run queues the code again
-        $this->assertFalse($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertNotSaved();
         $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
     }
 
@@ -242,6 +308,7 @@ class CodeRedeemProfileHandlerTest extends TestCase
             $this->runWithoutAnswer($retcode);
         }
         $this->assertSame([], $this->notifications);
+        $this->assertNotSaved();
 
         // 12:00, then the rest of the day
         for ($run = 1; $run <= 40; ++$run) {
@@ -253,11 +320,13 @@ class CodeRedeemProfileHandlerTest extends TestCase
         $this->assertStringContainsString('?code=' . self::CODE, $fields);
         // The next batch run still queues the code
         $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
+        $this->assertSaved(CodeOutcome::NotYet, $retcode);
 
         $this->redeem(null);
         $this->assertCount(2, $this->notifications);
         $this->assertSame('Code Successfully Redeemed!', $this->notifications[1]->getDescription());
-        $this->assertSame([self::REDEEMED_KEY], array_keys(array_filter($this->cache->getValues(), static fn (mixed $value, string $key): bool => str_ends_with($key, self::CODE), \ARRAY_FILTER_USE_BOTH)));
+        $this->assertSaved(CodeOutcome::Redeemed, 0);
+        $this->assertSame([], array_filter(array_keys($this->cache->getValues()), static fn (string $key): bool => str_ends_with($key, self::CODE)));
     }
 
     public function testAnAnswerStartsTheTwoHoursAgain(): void
@@ -282,10 +351,15 @@ class CodeRedeemProfileHandlerTest extends TestCase
                 $this->assertSame(-1071, $e->getHoyolabRetcode());
             }
             $this->assertCount($expectedNotifications, $this->notifications, 'After attempt ' . ($attempt + 1));
+            $expectedNotifications === 0 ? $this->assertNotSaved() : $this->assertSaved(CodeOutcome::NotYet, -1071);
         }
 
         $this->assertStringContainsString('Code Redeem Failed! (API message -1071)', (string) $this->notifications[0]->getDescription());
-        $this->assertFalse($this->cache->hasItem(self::REDEEMED_KEY));
+
+        $this->redeem(null);
+        $this->assertCount(2, $this->notifications);
+        $this->assertSame('Code Successfully Redeemed!', $this->notifications[1]->getDescription());
+        $this->assertSaved(CodeOutcome::Redeemed, 0);
     }
 
     public function testARefusedCodeIsNotQueuedAgainForFourHours(): void
@@ -295,6 +369,7 @@ class CodeRedeemProfileHandlerTest extends TestCase
         } catch (CodeRedeemFailedException) {
         }
 
+        $this->assertNotSaved();
         $this->assertTrue($this->cache->hasItem(self::PENDING_KEY));
         $expiry = (new \ReflectionProperty(ArrayAdapter::class, 'expiries'))->getValue($this->cache)[self::PENDING_KEY];
         $this->assertEqualsWithDelta(4 * 3600, $expiry - microtime(true), 5);
@@ -310,7 +385,7 @@ class CodeRedeemProfileHandlerTest extends TestCase
 
         $this->assertCount(1, $this->notifications);
         $this->assertSame('Code Successfully Redeemed!', $this->notifications[0]->getDescription());
-        $this->assertTrue($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertSaved(CodeOutcome::Redeemed, 0);
         $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
         $this->assertSame([], array_filter(array_keys($this->cache->getValues()), static fn (string $key): bool => str_starts_with($key, 'failures_')));
     }

@@ -2,14 +2,17 @@
 
 namespace App\HoyoverseBundle\MessageHandler\Batch;
 
+use App\GamesBundle\Entity\GameCode;
 use App\GamesBundle\Model\Code\RedeemCode;
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\GamesBundle\Service\Code\ManualCodeNotifier;
+use App\GamesBundle\Service\Code\RedeemCodeNotifier;
+use App\GamesBundle\Service\Code\RedeemedCodes;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\HoyoverseBundle\Message\Profile\CodeRedeemProfileMessage;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasAutoCodeRedemptionInterface;
-use App\HoyoverseBundle\Model\Game\HasCodeRedemptionInterface;
 use App\HoyoverseBundle\Model\RedeemableCode;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
 use App\HoyoverseBundle\Service\HoyolabCookieUtilsService;
@@ -28,7 +31,7 @@ class CodeRedeemBatchHandler
 
     /**
      * @param HoyoverseGameProfileRepository $gameProfileRepository
-     * @param ServiceCollectionInterface<GameInterface&HasCodeRedemptionInterface> $locator
+     * @param ServiceCollectionInterface<GameInterface&HasCodeNotificationsInterface> $locator
      * @param LoggerInterface $logger
      */
     public function __construct(
@@ -37,8 +40,10 @@ class CodeRedeemBatchHandler
         private readonly ServiceCollectionInterface     $locator,
         #[Target('hoyoverse')]
         private readonly LoggerInterface                $logger,
+        private readonly RedeemCodeNotifier             $codes,
         private readonly ManualCodeNotifier             $manualCodeNotifier,
-        #[Target('hoyoverse.redemption_history.cache')]
+        private readonly RedeemedCodes                  $redeemedCodes,
+        #[Target('hoyoverse.redeem_attempts.cache')]
         private readonly CacheItemPoolInterface         $cache,
         private readonly MessageBusInterface            $bus,
         private readonly HoyolabCookieUtilsService      $cookieUtils,
@@ -78,7 +83,7 @@ class CodeRedeemBatchHandler
         ));
     }
 
-    protected function handleGameTask(GameInterface&HasCodeRedemptionInterface $gameService, CodeRedeemBatchMessage $message): void
+    protected function handleGameTask(GameInterface&HasCodeNotificationsInterface $gameService, CodeRedeemBatchMessage $message): void
     {
         try {
             $featureField = $message->getFeatureFlagField();
@@ -87,20 +92,20 @@ class CodeRedeemBatchHandler
                 return;
             }
 
-            $redeemableCodes = $gameService->fetchRedeemableCodes();
-            if (empty($redeemableCodes)) {
+            $codes = $this->codes->readCodes($gameService, $gameProfiles[0], inCapitals: true);
+            if ($codes === []) {
                 return;
             }
 
             // Manual redeem: one notification for all the players
             if (!$gameService instanceof HasAutoCodeRedemptionInterface) {
-                $this->handleManualCodes($gameService, $redeemableCodes, $gameProfiles);
+                $this->manualCodeNotifier->announce($gameProfiles, $codes, $gameService->getRedeemCodeInstructions());
                 return;
             }
 
             // Auto redeem: fetch active game profiles for this game service
             /** @var GameInterface&HasAutoCodeRedemptionInterface $gameService */
-            $this->handleAutoCodes($gameService, $redeemableCodes, $gameProfiles);
+            $this->handleAutoCodes($gameService, array_map(static fn (GameCode $code): RedeemCode => $code->toRedeemCode(), $codes), $gameProfiles);
         } catch (\Throwable $e) {
             $this->getLogger()->error(sprintf(
                 'Error processing game  %s in task "%s": %s',
@@ -115,54 +120,32 @@ class CodeRedeemBatchHandler
     }
 
     /**
-     * @param GameInterface&HasCodeRedemptionInterface $gameService
-     * @param RedeemableCode[] $redeemableCodes
-     * @param HoyoverseGameProfile[] $gameProfiles
-     * @return void
-     */
-    private function handleManualCodes(GameInterface&HasCodeRedemptionInterface $gameService, array $redeemableCodes, array $gameProfiles): void
-    {
-        // The memory of older versions, one key per game: a code that has it was already notified
-        $newCodes = array_filter(
-            $redeemableCodes,
-            fn (RedeemableCode $code): bool => !$this->getCache()->hasItem(sprintf('manual_redeemed_%d_%s', $gameService::getGameId(), $code->getCode()))
-        );
-
-        $this->manualCodeNotifier->notifyProfiles($this->getCache(), $gameProfiles, self::toManualCodes($newCodes), $gameService->getCodeRedemptionManualReason());
-    }
-
-    /**
      * @param GameInterface&HasAutoCodeRedemptionInterface $gameService
-     * @param RedeemableCode[] $redeemableCodes
+     * @param list<RedeemCode> $codes
      * @param HoyoverseGameProfile[] $gameProfiles
      * @return void
      */
-    private function handleAutoCodes(GameInterface&HasAutoCodeRedemptionInterface $gameService, array $redeemableCodes, array $gameProfiles): void
+    private function handleAutoCodes(GameInterface&HasAutoCodeRedemptionInterface $gameService, array $codes, array $gameProfiles): void
     {
         foreach ($gameProfiles as $gameProfile) {
             $profileId = $gameProfile->getId();
+            $openCodes = $this->redeemedCodes->findOpen($gameProfile, $codes);
 
             // Without the redemption tokens the API call can only fail: ask the user to redeem the codes by hand instead
             if (!$this->cookieUtils->canRedeemCodes($gameProfile->getAccount()?->getCookie())) {
-                $this->notifyManualRedemption($gameService, $gameProfile, $redeemableCodes);
+                $this->manualCodeNotifier->notifyProfile($gameProfile, $openCodes, $gameService->getRedeemCodeInstructions(), $gameService->getRedemptionLink());
                 continue;
             }
 
-            foreach ($redeemableCodes as $redeemableCode) {
-                $redeemedKey = sprintf('redeemed_%d_%s', $profileId, $redeemableCode->getCode());
-                $pendingKey = sprintf('pending_%d_%s', $profileId, $redeemableCode->getCode());
+            foreach ($openCodes as $code) {
+                $pendingKey = sprintf('pending_%d_%s', $profileId, $code->code);
 
-                // 1. Already permanently redeemed?
-                if ($this->getCache()->hasItem($redeemedKey)) {
-                    continue;
-                }
-
-                // 2. Already queued? (Temporary lock)
+                // 1. Already queued? (Temporary lock)
                 if ($this->getCache()->hasItem($pendingKey)) {
                     continue;
                 }
 
-                // 3. Set the "queued" lock (30-minute safety TTL in case of worker crashes)
+                // 2. Set the "queued" lock (30-minute safety TTL in case of worker crashes)
                 $pendingItem = $this->getCache()->getItem($pendingKey);
                 $pendingItem->set(true);
                 $pendingItem->expiresAfter(1800);
@@ -170,47 +153,11 @@ class CodeRedeemBatchHandler
 
                 // Dispatch immediately: rate limiting is handled directly by the worker
                 $this->bus->dispatch(
-                    new CodeRedeemProfileMessage($profileId, $redeemableCode)
+                    new CodeRedeemProfileMessage($profileId, new RedeemableCode()->setCode($code->code)->setRewards($code->rewards))
                 );
 
                 $this->totalDispatched++;
             }
         }
-    }
-
-    /**
-     * Auto-redeemable game, but the account cookie lacks cookie_token_v2/account_mid_v2/account_id_v2: notifies the new
-     * codes once per profile, with the redemption link, instead of attempting a call that would fail.
-     *
-     * @param RedeemableCode[] $redeemableCodes
-     */
-    private function notifyManualRedemption(GameInterface&HasAutoCodeRedemptionInterface $gameService, HoyoverseGameProfile $gameProfile, array $redeemableCodes): void
-    {
-        // Skip the codes already redeemed before the tokens went missing
-        $codes = array_filter(
-            $redeemableCodes,
-            fn (RedeemableCode $code): bool => !$this->getCache()->hasItem(sprintf('redeemed_%d_%s', $gameProfile->getId(), $code->getCode()))
-        );
-
-        $this->manualCodeNotifier->notifyProfile(
-            $this->getCache(),
-            $gameProfile,
-            self::toManualCodes($codes),
-            'Automatic redemption is not configured for this account.',
-            $gameService->getRedemptionLink(),
-        );
-    }
-
-    /**
-     * @param RedeemableCode[] $redeemableCodes
-     *
-     * @return list<RedeemCode>
-     */
-    private static function toManualCodes(array $redeemableCodes): array
-    {
-        return array_values(array_map(
-            static fn (RedeemableCode $code): RedeemCode => new RedeemCode((string) $code->getCode(), array_values($code->getRewards())),
-            $redeemableCodes
-        ));
     }
 }

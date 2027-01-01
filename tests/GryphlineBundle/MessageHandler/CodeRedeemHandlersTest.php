@@ -4,9 +4,16 @@ namespace App\Tests\GryphlineBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\GamesBundle\Entity\GameCode;
+use App\GamesBundle\Model\Code\RedeemCode;
+use App\GamesBundle\Model\Code\RedeemedCodeInterface;
+use App\GamesBundle\Model\Profile\GameDescriptor;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
+use App\GamesBundle\Service\Code\GameCodes;
 use App\GamesBundle\Service\Code\ManualCodeNotifier;
 use App\GamesBundle\Service\Code\RedeemCodeNotifier;
+use App\GamesBundle\Service\Code\RedeemedCodes;
+use App\GamesBundle\Service\Profile\GameProfileRegistry;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Exception\SkportAuthException;
@@ -17,10 +24,12 @@ use App\GryphlineBundle\MessageHandler\Batch\CodeRedeemBatchHandler;
 use App\GryphlineBundle\MessageHandler\Profile\CodeRedeemProfileHandler;
 use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
 use App\GryphlineBundle\Service\ArknightsEndfieldService;
-use App\GryphlineBundle\Service\Code\RedemptionMemory;
+use App\GryphlineBundle\Service\Code\RedemptionQueue;
 use App\GryphlineBundle\Service\SkportAuthService;
 use App\GryphlineBundle\Service\SkportSignerService;
 use App\GryphlineBundle\Service\SkportUtilsService;
+use App\Tests\GamesBundle\Fixtures\InMemoryGameCodeRepository;
+use App\Tests\GamesBundle\Fixtures\InMemoryRedeemedCodeRepository;
 use App\Tests\GamesBundle\GamesNotifierTestTrait;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -67,6 +76,10 @@ class CodeRedeemHandlersTest extends TestCase
 
     private ArrayAdapter $cache;
 
+    private InMemoryGameCodeRepository $gameCodes;
+
+    private InMemoryRedeemedCodeRepository $redeemedCodes;
+
     private MockClock $clock;
 
     private GryphlineGameProfile $profile;
@@ -85,6 +98,8 @@ class CodeRedeemHandlersTest extends TestCase
     protected function setUp(): void
     {
         $this->cache = new ArrayAdapter();
+        $this->gameCodes = new InMemoryGameCodeRepository();
+        $this->redeemedCodes = new InMemoryRedeemedCodeRepository();
         $this->clock = new MockClock('2027-01-01 12:00:00', 'UTC');
         $this->profile = self::profile(7);
         $this->profiles = [$this->profile];
@@ -132,7 +147,7 @@ class CodeRedeemHandlersTest extends TestCase
         $game = new ArknightsEndfieldService(new MockHttpClient(), $gryphline, new SkportSignerService(), $auth, new SkportUtilsService(), $this->createStub(DenormalizerInterface::class), $this->createStub(ObjectMapperInterface::class), new NullLogger());
 
         $repository = $this->createStub(GryphlineGameProfileRepository::class);
-        $repository->method('findEligibleProfileIds')->willReturn(array_map(static fn (GryphlineGameProfile $profile): array => ['id' => (int) $profile->getId(), 'gameBiz' => 'endfield'], $this->profiles));
+        $repository->method('findEligibleProfiles')->willReturn($this->profiles);
         $repository->method('find')->willReturnCallback(fn (int $id): ?GryphlineGameProfile => array_find($this->profiles, static fn (GryphlineGameProfile $profile): bool => $profile->getId() === $id));
         $notifier = $this->gamesNotifier(function (array $recipients, UniversalEmbed $embed): void {
             if ($this->sendingFails) {
@@ -143,10 +158,14 @@ class CodeRedeemHandlersTest extends TestCase
             $this->sent[] = $embed;
         }, fn (): array => $this->platforms);
         $embeds = new GameProfileEmbedFactory($this->clock);
-        $manual = new ManualCodeNotifier($notifier, $embeds);
+        $gameCodes = new GameCodes($this->gameCodes, $this->clock);
+        $redeemedCodes = new RedeemedCodes([$this->redeemedCodes], $this->clock);
+        $manual = new ManualCodeNotifier($notifier, $embeds, $gameCodes, $redeemedCodes);
+        $registry = $this->createStub(GameProfileRegistry::class);
+        $registry->method('describe')->willReturn(new GameDescriptor('gryphline', 'endfield', 'ake', 'Arknights: Endfield'));
 
         $locator = new ServiceLocator(['endfield' => static fn (): ArknightsEndfieldService => $game]);
-        $memory = new RedemptionMemory($this->cache);
+        $queue = new RedemptionQueue($this->cache);
         $bus = $this->createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willReturnCallback(function (CodeRedeemProfileMessage $message): Envelope {
             $this->queued[] = $message;
@@ -155,14 +174,14 @@ class CodeRedeemHandlersTest extends TestCase
         });
 
         $this->queued = [];
-        $batch = new CodeRedeemBatchHandler($repository, $locator, new RedeemCodeNotifier($source, $manual), $memory, $bus, new NullLogger());
+        $batch = new CodeRedeemBatchHandler($repository, $locator, new RedeemCodeNotifier($source, $gameCodes, $manual, $registry), $redeemedCodes, $queue, $bus, new NullLogger());
         for ($i = 0; $i < $batches; ++$i) {
             $batch(new CodeRedeemBatchMessage());
             $this->clock->sleep($secondsBetweenBatches);
         }
 
         $handler = new CodeRedeemProfileHandler($repository, $locator, new NullLogger(), $notifier);
-        $handler->setRedemptionServices($memory, $manual, $auth, $embeds, $this->cache, $this->clock);
+        $handler->setRedemptionServices($redeemedCodes, $queue, $manual, $auth, $embeds, $this->cache, $this->clock);
         foreach ($this->queued as $message) {
             try {
                 // As the queue gives it back
@@ -197,6 +216,9 @@ class CodeRedeemHandlersTest extends TestCase
         $this->assertStringStartsWith('Code Successfully Redeemed!', (string) $this->sent[0]->getDescription());
         $this->assertSame(["`NEW`\nOroberyl x150"], self::codeFields($this->sent[0]));
         $this->assertSame('2027-01-01 12:00:06', $this->clock->now()->format('Y-m-d H:i:s'));
+        $this->assertSame(['NEW' => 'redeemed', 'USED' => 'already_used', 'EXPIRED' => 'refused'], $this->redeemedCodes->outcomes(7));
+        $this->assertSame([0, 11005, 11004], array_map(static fn (RedeemedCodeInterface $code): ?int => $code->getAnswerCode(), $this->redeemedCodes->codes[7]));
+        $this->assertSame(['Oroberyl x150'], $this->redeemedCodes->codes[7][0]->getRewards());
 
         // 15 minutes later: no login, no call, no message
         $this->runTask();
@@ -243,6 +265,7 @@ class CodeRedeemHandlersTest extends TestCase
         $this->assertCount(1, $this->sent);
         $this->assertSame("Some codes were not redeemed.\nRedeem in game: Settings → Platform & Account → Exchange Code.", $this->sent[0]->getDescription());
         $this->assertSame(["`LEVEL`\nOroberyl x150\nnot enough", "`NEW`\nOroberyl x150"], self::codeFields($this->sent[0]));
+        $this->assertSame(['NEW' => 'redeemed', 'LEVEL' => 'by_hand'], $this->redeemedCodes->outcomes(7));
     }
 
     public function testACodeForLaterAndAServerWithoutAnswerAreTriedAgain(): void
@@ -254,6 +277,7 @@ class CodeRedeemHandlersTest extends TestCase
         // Gryphline does not answer: the other codes wait for the next run
         $this->assertSame(['BUSY', 'DOWN'], array_column($this->redeemed, 'code'));
         $this->assertSame([], $this->sent);
+        $this->assertSame([], $this->redeemedCodes->codes);
 
         $this->answers['BUSY'] = $this->answers['DOWN'] = self::REDEEMED;
         $this->runTask();
@@ -268,6 +292,7 @@ class CodeRedeemHandlersTest extends TestCase
 
         $this->runTask();
         $this->assertSame(['FIRST'], array_column($this->redeemed, 'code'));
+        $this->assertSame([], $this->redeemedCodes->codes);
 
         $this->answers['FIRST'] = self::REDEEMED;
         $this->runTask();
@@ -282,14 +307,16 @@ class CodeRedeemHandlersTest extends TestCase
 
         $this->runTask();
         $this->assertSame([], $this->sent);
+        $this->assertSame([], $this->redeemedCodes->codes);
         $this->runTask();
         $this->assertCount(1, $this->sent);
+        $this->assertSame(['LEVEL' => 'by_hand'], $this->redeemedCodes->outcomes(7));
         $this->runTask();
         $this->assertCount(2, $this->redeemed);
         $this->assertCount(1, $this->sent);
     }
 
-    public function testACodeLeftToAPlayerThatNothingReachesIsSentAgainADayLater(): void
+    public function testACodeLeftToAPlayerThatNothingReachesIsSavedForThePage(): void
     {
         $this->cache = new ArrayAdapter(clock: $this->clock);
         $this->codes = ['LEVEL'];
@@ -297,12 +324,12 @@ class CodeRedeemHandlersTest extends TestCase
         $this->platforms = [];
 
         $this->runTask();
-        $this->runTask();
-        $this->assertCount(1, $this->redeemed);
+        $this->assertSame(['LEVEL' => 'by_hand'], $this->redeemedCodes->outcomes(7));
+        $this->assertSame(12003, $this->redeemedCodes->codes[7][0]->getAnswerCode());
 
         $this->clock->sleep(86401);
         $this->runTask();
-        $this->assertCount(2, $this->redeemed);
+        $this->assertCount(1, $this->redeemed);
     }
 
     public function testALostLoginNotifiesTheCodesAndRedeemsThemAfterANewLogin(): void
@@ -317,6 +344,7 @@ class CodeRedeemHandlersTest extends TestCase
         $this->assertSame("Code Found - Manual Redemption Required\nThe site cannot redeem codes until you log in to Gryphline again.\nRedeem in game: Settings → Platform & Account → Exchange Code.", $this->sent[0]->getDescription());
         $this->assertSame(["`NEW`\nOroberyl x150"], self::codeFields($this->sent[0]));
         $this->assertSame('(`4000000007`) Endmin7', $this->sent[0]->getFields()[0]->getValue());
+        $this->assertSame(['NEW' => 'not_yet'], $this->redeemedCodes->outcomes(7));
 
         // The renewal of the SKPort session works and clears the flag: the login that was refused is not asked again
         $account->setTokenRefreshFailed(false);
@@ -330,6 +358,7 @@ class CodeRedeemHandlersTest extends TestCase
         $this->assertCount(1, $this->redeemed);
         $this->assertCount(2, $this->sent);
         $this->assertStringStartsWith('Code Successfully Redeemed!', (string) $this->sent[1]->getDescription());
+        $this->assertSame(['NEW' => 'redeemed'], $this->redeemedCodes->outcomes(7));
     }
 
     public function testAnErrorThatIsNotARefusedLoginAsksNothingToThePlayer(): void
@@ -341,6 +370,7 @@ class CodeRedeemHandlersTest extends TestCase
 
         $this->runTask();
         $this->assertSame([], $this->sent);
+        $this->assertSame([], $this->redeemedCodes->codes);
 
         $this->token = 'u8-token';
         $this->runTask();
@@ -361,6 +391,28 @@ class CodeRedeemHandlersTest extends TestCase
         $this->assertSame('(`4000000008`) Endmin8', $this->sent[0]->getFields()[0]->getValue());
     }
 
+    public function testACodeThatThePlayerMarkedAsRedeemedIsNotSent(): void
+    {
+        $this->codes = ['MARKED', 'NEW'];
+        $this->answers = ['NEW' => self::REDEEMED];
+        new RedeemedCodes([$this->redeemedCodes], $this->clock)->confirm($this->profile, new RedeemCode('MARKED'));
+
+        $this->runTask();
+
+        $this->assertSame(['NEW'], array_column($this->redeemed, 'code'));
+    }
+
+    public function testTheCodesOfTheGameAreSavedAndNotAnnounced(): void
+    {
+        $this->codes = ['NEW'];
+        $this->answers = ['NEW' => self::REDEEMED];
+
+        $this->runTask();
+
+        $this->assertSame(['NEW'], array_map(static fn (GameCode $code): string => $code->getCode(), $this->gameCodes->findActive('ake')));
+        $this->assertSame([], $this->gameCodes->announced());
+    }
+
     public function testAnOutageOfTheLoginSendsNothing(): void
     {
         $this->codes = ['NEW'];
@@ -371,6 +423,7 @@ class CodeRedeemHandlersTest extends TestCase
 
         $this->assertSame([], $this->redeemed);
         $this->assertSame([], $this->sent);
+        $this->assertSame([], $this->redeemedCodes->codes);
 
         // Nothing was remembered: the next run redeems the code
         $this->token = 'u8-token';

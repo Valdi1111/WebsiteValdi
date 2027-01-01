@@ -6,6 +6,7 @@ use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\GamesBundle\Model\Code\RedeemCode;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Service\Code\ManualCodeNotifier;
+use App\GamesBundle\Service\Code\RedeemedCodes;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Exception\SkportAuthException;
 use App\GryphlineBundle\Exception\SkportUnavailableException;
@@ -15,7 +16,7 @@ use App\GryphlineBundle\Model\Code\GiftCodeOutcome;
 use App\GryphlineBundle\Model\Game\GameInterface;
 use App\GryphlineBundle\Model\Game\HasCodeRedemptionInterface;
 use App\GryphlineBundle\Model\RuntimeAccountData;
-use App\GryphlineBundle\Service\Code\RedemptionMemory;
+use App\GryphlineBundle\Service\Code\RedemptionQueue;
 use App\GryphlineBundle\Service\SkportAuthService;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Clock\ClockInterface;
@@ -49,10 +50,9 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
      */
     private const int REFUSED_LOGIN_SECONDS = 86400;
 
-    /** A code left to a player that no notification can reach: it is sent again after this time */
-    private const int UNTOLD_SECONDS = 86400;
+    private RedeemedCodes $redeemedCodes;
 
-    private RedemptionMemory $memory;
+    private RedemptionQueue $queue;
 
     private ManualCodeNotifier $manualCodeNotifier;
 
@@ -66,15 +66,17 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
 
     #[Required]
     public function setRedemptionServices(
-        RedemptionMemory $memory,
+        RedeemedCodes $redeemedCodes,
+        RedemptionQueue $queue,
         ManualCodeNotifier $manualCodeNotifier,
         SkportAuthService $authService,
         GameProfileEmbedFactory $embedFactory,
-        #[Target('gryphline.code_notifications.cache')]
+        #[Target('gryphline.redeem_attempts.cache')]
         CacheItemPoolInterface $cache,
         ClockInterface $clock,
     ): void {
-        $this->memory = $memory;
+        $this->redeemedCodes = $redeemedCodes;
+        $this->queue = $queue;
         $this->manualCodeNotifier = $manualCodeNotifier;
         $this->authService = $authService;
         $this->embedFactory = $embedFactory;
@@ -97,9 +99,9 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
         }
 
         $profile = $accountData->getGameProfile();
-        $this->memory->removeQueued((int) $profile->getId());
+        $this->queue->remove((int) $profile->getId());
         // Messages of the same profile can wait together when no worker reads the queue
-        $codes = $this->memory->findNew((int) $profile->getId(), $message->getCodes());
+        $codes = $this->redeemedCodes->findOpen($profile, $message->getCodes());
         if ($codes !== []) {
             $this->redeemCodes($gameService, $profile, $codes);
         }
@@ -120,7 +122,7 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
             return;
         }
         if ($u8Token === null) {
-            $this->manualCodeNotifier->notifyProfile($this->cache, $profile, $codes, "The site cannot redeem codes until you log in to Gryphline again.\n" . $game->getRedeemCodeInstructions());
+            $this->manualCodeNotifier->notifyProfile($profile, $codes, "The site cannot redeem codes until you log in to Gryphline again.\n" . $game->getRedeemCodeInstructions());
 
             return;
         }
@@ -140,7 +142,7 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
                 break;
             }
             if (in_array($answer->outcome, [GiftCodeOutcome::Redeemed, GiftCodeOutcome::Useless], true)) {
-                $this->memory->addProcessed($profileId, $code);
+                $this->redeemedCodes->record($profile, $code, $answer->toCodeOutcome(), $answer->code);
             }
             if (in_array($answer->outcome, [GiftCodeOutcome::Redeemed, GiftCodeOutcome::ByHand], true)) {
                 $toTell[] = [$code, $answer];
@@ -152,10 +154,10 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
         }
 
         $this->notify($game, $profile, $toTell);
-        $isTold = $this->notificationService->isReachable($profile->getAccount()->getUser());
+        // Also for a player that no notification can reach, who finds them on the page of the codes
         foreach ($toTell as [$code, $answer]) {
             if ($answer->outcome === GiftCodeOutcome::ByHand) {
-                $this->memory->addProcessed($profileId, $code, $isTold ? null : self::UNTOLD_SECONDS);
+                $this->redeemedCodes->record($profile, $code, $answer->toCodeOutcome(), $answer->code);
             }
         }
     }

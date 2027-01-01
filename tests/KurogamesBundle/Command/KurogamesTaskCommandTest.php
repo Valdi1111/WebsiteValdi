@@ -9,7 +9,6 @@ use App\KurogamesBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\KurogamesBundle\Message\Batch\DailiesReminderBatchMessage;
 use App\KurogamesBundle\Message\Batch\TokenRefreshBatchMessage;
 use App\KurogamesBundle\Message\Batch\WeekliesReminderBatchMessage;
-use App\KurogamesBundle\Message\Profile\CodeRedeemProfileMessage;
 use App\KurogamesBundle\Message\Profile\DailiesReminderProfileMessage;
 use App\KurogamesBundle\Message\Profile\StaminaCheckProfileMessage;
 use App\KurogamesBundle\Message\Profile\WeekliesReminderProfileMessage;
@@ -70,7 +69,6 @@ class KurogamesTaskCommandTest extends KernelTestCase
         yield 'stamina' => ['stamina', StaminaCheckProfileMessage::class];
         yield 'dailies' => ['dailies_reminder', DailiesReminderProfileMessage::class];
         yield 'weeklies' => ['weeklies_reminder', WeekliesReminderProfileMessage::class];
-        yield 'codes' => ['code_redeem', CodeRedeemProfileMessage::class];
     }
 
     #[DataProvider('profileTasks')]
@@ -117,9 +115,12 @@ class KurogamesTaskCommandTest extends KernelTestCase
         self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'code_redeem']), $tester->getDisplay());
         self::assertSame([TokenRefreshBatchMessage::class, CodeRedeemBatchMessage::class], array_map(static fn (Envelope $envelope): string => $envelope->getMessage()::class, $this->dispatched));
 
-        // The token refresh works per account: it cannot run for a profile
+        // The token refresh works per account, and a code is notified once to every profile: they cannot run for a profile
         $this->dispatched = [];
-        self::assertSame(Command::FAILURE, $tester->execute(['task' => 'token_refresh', '--profile-id' => ['7']]));
+        foreach (['token_refresh', 'code_redeem'] as $task) {
+            self::assertSame(Command::FAILURE, $tester->execute(['task' => $task, '--profile-id' => ['7']]), $task);
+            self::assertStringContainsString('only runs for every eligible profile', $tester->getDisplay());
+        }
         self::assertSame([], $this->dispatched);
     }
 }

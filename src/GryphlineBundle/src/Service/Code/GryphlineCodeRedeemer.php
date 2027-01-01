@@ -2,9 +2,12 @@
 
 namespace App\GryphlineBundle\Service\Code;
 
+use App\GamesBundle\Model\Code\CodeOutcome;
 use App\GamesBundle\Model\Code\CodeRedeemerInterface;
 use App\GamesBundle\Model\Code\CodeRedeemResult;
+use App\GamesBundle\Model\Code\RedeemCode;
 use App\GamesBundle\Model\Game\GameProfileInterface;
+use App\GamesBundle\Service\Code\RedeemedCodes;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Exception\SkportAuthException;
 use App\GryphlineBundle\Model\Code\GiftCodeOutcome;
@@ -15,7 +18,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
 /**
- * Codes typed by the user in the chat.
+ * Codes typed by the user in the chat. Only a redeemed one is saved: a refused one could stop the automatic task from
+ * trying it.
  */
 class GryphlineCodeRedeemer implements CodeRedeemerInterface
 {
@@ -26,6 +30,7 @@ class GryphlineCodeRedeemer implements CodeRedeemerInterface
         #[AutowireLocator(services: 'gryphline.game.biz', indexAttribute: 'key')]
         private readonly ServiceCollectionInterface $locatorByGameBiz,
         private readonly SkportAuthService $authService,
+        private readonly RedeemedCodes $redeemedCodes,
     ) {
     }
 
@@ -50,7 +55,12 @@ class GryphlineCodeRedeemer implements CodeRedeemerInterface
                 : 'Gryphline could not be reached. Please try again later.');
         }
 
-        return $answer->outcome === GiftCodeOutcome::Redeemed ? CodeRedeemResult::redeemed($answer->message) : CodeRedeemResult::refused($answer->message);
+        if ($answer->outcome !== GiftCodeOutcome::Redeemed) {
+            return CodeRedeemResult::refused($answer->message);
+        }
+        $this->redeemedCodes->record($profile, new RedeemCode($code), CodeOutcome::Redeemed, $answer->code);
+
+        return CodeRedeemResult::redeemed($answer->message);
     }
 
     private function findGameService(GryphlineGameProfile $profile): ?HasCodeRedemptionInterface

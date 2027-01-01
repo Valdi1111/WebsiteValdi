@@ -80,7 +80,7 @@ class FakeProfileProvider extends AbstractGameProfileProvider
         return null;
     }
 
-    protected function findGameService(GameProfileInterface $profile): ?object
+    public function findGameService(GameProfileInterface $profile): ?object
     {
         if ($this->contextError !== null) {
             throw $this->contextError;

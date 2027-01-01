@@ -2,8 +2,7 @@ import AccountStatusTags, { getReloginState } from "@ElementagamesBundle/compone
 import AddAccountDrawer from "@ElementagamesBundle/components/account/AddAccountDrawer";
 import RedemptionHistory from "@ElementagamesBundle/components/codes/RedemptionHistory";
 import PowershellPullImportDrawer from "@ElementagamesBundle/components/game-profile/PowershellPullImportDrawer";
-import CodesPage from "@GamesBundle/components/codes/CodesPage";
-import { GiftOutlined, WindowsOutlined } from "@ant-design/icons";
+import { WindowsOutlined } from "@ant-design/icons";
 import favicon from "@ElementagamesBundle/images/elementagames-favicon.ico";
 import React from "react";
 
@@ -38,24 +37,10 @@ export default {
             Drawer: PowershellPullImportDrawer,
         },
     ],
-    extraRoutes: [
-        {
-            path: "accounts/:accountId/profiles/:gameProfileId/codes",
-            element: <CodesPage
-                // The only refusal that is not an error (RedeemResult)
-                refusedTitle={(code) => `Code ${code} was already redeemed by this role`}
-                sessionRefusedTitle="Elementa Games refused the session of this account"
-                History={RedemptionHistory}
-            />,
-        },
-    ],
-    profileActions: [
-        {
-            key: "codes",
-            title: "Redeem Codes",
-            icon: <GiftOutlined/>,
-            isAvailable: (profile) => Boolean(profile?.supports_code_redeem),
-            path: "codes",
-        },
-    ],
+    codesPage: {
+        // The only refusal that is not an error (RedeemResult)
+        refusedTitle: (code) => `Code ${code} was already redeemed by this role`,
+        sessionRefusedTitle: "Elementa Games refused the session of this account",
+        History: RedemptionHistory,
+    },
 };

@@ -3,6 +3,7 @@
 namespace App\GamesBundle\Normalizer;
 
 use App\GamesBundle\Model\Game\GameProfileInterface;
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\GamesBundle\Service\Status\GameProfileStatusCollector;
 use InvalidArgumentException;
 use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
@@ -145,6 +146,10 @@ abstract class AbstractGameProfileNormalizer implements NormalizerInterface, Den
             $parsedTz = $data->getParsedTimezone();
             // Null offsets are deprecated since PHP 8.5: profiles without a region have no timezone
             $result['timezone'] = $parsedTz !== null ? ($timezoneMap[$parsedTz] ?? $parsedTz) : null;
+        }
+        if (is_array($result)) {
+            // The page of the codes: the site reads the codes of the game
+            $result['has_codes'] = $this->locatorByGameId->has($gameId) && $this->locatorByGameId->get($gameId) instanceof HasCodeNotificationsInterface;
         }
         if (is_array($result) && $this->statusCollector !== null && $data instanceof GameProfileInterface) {
             // Sections of the on-demand status: the profile card offers it only when the game has some

@@ -4,25 +4,35 @@ namespace App\Tests\HoyoverseBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\GamesBundle\Entity\GameCode;
+use App\GamesBundle\Model\Code\CodeOutcome;
+use App\GamesBundle\Model\Code\RedeemCode;
+use App\GamesBundle\Model\Profile\GameDescriptor;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
+use App\GamesBundle\Service\Code\GameCodes;
 use App\GamesBundle\Service\Code\ManualCodeNotifier;
+use App\GamesBundle\Service\Code\RedeemCodeNotifier;
+use App\GamesBundle\Service\Code\RedeemedCodes;
 use App\GamesBundle\Service\Notification\GamesNotifier;
+use App\GamesBundle\Service\Profile\GameProfileRegistry;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\HoyoverseBundle\Message\Profile\CodeRedeemProfileMessage;
 use App\HoyoverseBundle\MessageHandler\Batch\CodeRedeemBatchHandler;
-use App\HoyoverseBundle\Model\RedeemableCode;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
 use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\HoyoverseBundle\Service\HonkaiImpact3rdService;
 use App\HoyoverseBundle\Service\HoyolabCookieUtilsService;
+use App\Tests\GamesBundle\Fixtures\InMemoryGameCodeRepository;
+use App\Tests\GamesBundle\Fixtures\InMemoryRedeemedCodeRepository;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -44,10 +54,14 @@ class CodeRedeemBatchHandlerTest extends TestCase
     private array $groupNotifications = [];
     private int $codeListReads = 0;
     private ArrayAdapter $cache;
+    private InMemoryGameCodeRepository $gameCodes;
+    private InMemoryRedeemedCodeRepository $redeemedCodes;
 
     protected function setUp(): void
     {
         $this->cache = new ArrayAdapter();
+        $this->gameCodes = new InMemoryGameCodeRepository();
+        $this->redeemedCodes = new InMemoryRedeemedCodeRepository();
     }
 
     private static function profile(int $id, string $cookie): HoyoverseGameProfile
@@ -74,35 +88,16 @@ class CodeRedeemBatchHandlerTest extends TestCase
      */
     private function createHandler(array $profiles, bool $manualGame = false, array $codes = ['GENSHINGIFT']): CodeRedeemBatchHandler
     {
-        // Real game services (static getGameId() cannot be stubbed), with the code source replaced
-        $read = function () use ($codes): array {
+        $game = $manualGame ? new HonkaiImpact3rdService(new NullLogger()) : new GenshinImpactService(new NullLogger());
+        $source = new MockHttpClient(function () use ($manualGame, $codes): JsonMockResponse {
             ++$this->codeListReads;
+            $active = array_map(static fn (string $code): array => ['code' => $code, 'rewards' => ['Primogem x60']], $codes);
 
-            return array_map(static fn (string $code): RedeemableCode => (new RedeemableCode())->setCode($code)->setRewards(['Primogem x60']), $codes);
-        };
-        $game = $manualGame
-            ? new class(new NullLogger(), $read) extends HonkaiImpact3rdService {
-                public function __construct(LoggerInterface $logger, private readonly \Closure $read)
-                {
-                    parent::__construct($logger);
-                }
+            return new JsonMockResponse($manualGame ? ['active' => $active, 'inactive' => []] : $active);
+        }, 'https://api.ennead.cc');
 
-                public function fetchRedeemableCodes(): array
-                {
-                    return ($this->read)();
-                }
-            }
-            : new class(new NullLogger(), $read) extends GenshinImpactService {
-                public function __construct(LoggerInterface $logger, private readonly \Closure $read)
-                {
-                    parent::__construct($logger);
-                }
-
-                public function fetchRedeemableCodes(): array
-                {
-                    return ($this->read)();
-                }
-            };
+        $registry = $this->createStub(GameProfileRegistry::class);
+        $registry->method('describe')->willReturn(new GameDescriptor('hoyoverse', $game::getGameBiz(), $manualGame ? 'hi3' : 'gi', $game->getGameName()));
 
         $repository = $this->createStub(HoyoverseGameProfileRepository::class);
         $repository->method('findEligibleProfiles')->willReturn($profiles);
@@ -127,15 +122,26 @@ class CodeRedeemBatchHandlerTest extends TestCase
         $cookieUtils = $this->createStub(HoyolabCookieUtilsService::class);
         $cookieUtils->method('canRedeemCodes')->willReturnCallback(static fn (?string $cookie): bool => $cookie === self::FULL_COOKIE);
 
+        $clock = new MockClock();
+        $gameCodes = new GameCodes($this->gameCodes, $clock);
+        $manualCodeNotifier = new ManualCodeNotifier($notifier, new GameProfileEmbedFactory($clock), $gameCodes, $this->memory());
+
         return new CodeRedeemBatchHandler(
             $repository,
             new ServiceLocator(['game' => static fn () => $game]),
             new NullLogger(),
-            new ManualCodeNotifier($notifier, new GameProfileEmbedFactory(new MockClock())),
+            new RedeemCodeNotifier($source, $gameCodes, $manualCodeNotifier, $registry),
+            $manualCodeNotifier,
+            $this->memory(),
             $this->cache,
             $bus,
             $cookieUtils,
         );
+    }
+
+    private function memory(): RedeemedCodes
+    {
+        return new RedeemedCodes([$this->redeemedCodes], new MockClock());
     }
 
     public function testProfileWithRedemptionTokensIsQueuedForAutomaticRedemption(): void
@@ -144,7 +150,10 @@ class CodeRedeemBatchHandlerTest extends TestCase
 
         $this->assertCount(1, $this->dispatched);
         $this->assertInstanceOf(CodeRedeemProfileMessage::class, $this->dispatched[0]);
+        $this->assertSame('GENSHINGIFT', $this->dispatched[0]->getRedeemableCode()->getCode());
+        $this->assertSame(['Primogem x60'], $this->dispatched[0]->getRedeemableCode()->getRewards());
         $this->assertSame([], $this->notifications);
+        $this->assertSame([], $this->redeemedCodes->outcomes(10), 'Nothing to save before the answer of HoYoverse');
     }
 
     public function testProfileWithoutRedemptionTokensIsToldToRedeemManuallyOnce(): void
@@ -161,14 +170,40 @@ class CodeRedeemBatchHandlerTest extends TestCase
         $fields = implode(' ', array_map(static fn ($field): string => (string) $field->getValue(), $this->notifications[0]->getFields()));
         $this->assertStringContainsString('?code=GENSHINGIFT', $fields, 'Redemption link with the code');
         $this->assertStringContainsString('Primogem x60', $fields);
+        $this->assertSame(['GENSHINGIFT' => CodeOutcome::NotYet->value], $this->redeemedCodes->outcomes(11));
+    }
+
+    public function testACodeLeftToThePlayerIsQueuedOnceTheAccountHasTheTokens(): void
+    {
+        ($this->createHandler([self::profile(14, self::LTOKEN_ONLY_COOKIE)]))(new CodeRedeemBatchMessage());
+        ($this->createHandler([self::profile(14, self::FULL_COOKIE)]))(new CodeRedeemBatchMessage());
+
+        $this->assertCount(1, $this->notifications);
+        $this->assertCount(1, $this->dispatched);
     }
 
     public function testCodeAlreadyRedeemedBeforeTheTokensWentMissingIsNotNotified(): void
     {
-        $this->cache->save($this->cache->getItem('redeemed_13_GENSHINGIFT')->set(true));
+        $profile = self::profile(13, self::LTOKEN_ONLY_COOKIE);
+        $this->memory()->record($profile, new RedeemCode('GENSHINGIFT'), CodeOutcome::Redeemed, 0);
 
-        ($this->createHandler([self::profile(13, self::LTOKEN_ONLY_COOKIE)]))(new CodeRedeemBatchMessage());
+        ($this->createHandler([$profile]))(new CodeRedeemBatchMessage());
 
+        $this->assertSame([], $this->notifications);
+        $this->assertSame(['GENSHINGIFT' => CodeOutcome::Redeemed->value], $this->redeemedCodes->outcomes(13));
+    }
+
+    public function testACodeThatThePlayerMarkedAsRedeemedIsNeitherSentNorNotified(): void
+    {
+        $profiles = [self::profile(15, self::FULL_COOKIE), self::profile(16, self::LTOKEN_ONLY_COOKIE)];
+        foreach ($profiles as $profile) {
+            $this->memory()->confirm($profile, new RedeemCode('GENSHINGIFT'));
+        }
+
+        ($this->createHandler($profiles))(new CodeRedeemBatchMessage());
+
+        $this->assertSame(1, $this->codeListReads);
+        $this->assertSame([], $this->dispatched);
         $this->assertSame([], $this->notifications);
     }
 
@@ -192,8 +227,12 @@ class CodeRedeemBatchHandlerTest extends TestCase
         $this->assertCount(2, $this->groupNotifications[0][1]->getFields());
         $this->assertSame([], $this->notifications);
         $this->assertSame([], $this->dispatched);
+        $this->assertSame(['A', 'B'], $this->gameCodes->announced());
     }
 
+    /**
+     * Without a profile of the game the list is not read, so nothing was announced.
+     */
     public function testManualCodesReachAProfileAddedAfterTheirFirstRun(): void
     {
         ($this->createHandler([], manualGame: true))(new CodeRedeemBatchMessage());
@@ -202,15 +241,30 @@ class CodeRedeemBatchHandlerTest extends TestCase
         $this->assertSame([['u1']], array_column($this->groupNotifications, 0));
     }
 
+    public function testACodeAlreadyAnnouncedIsNotSentForAProfileAddedLater(): void
+    {
+        $profile = self::profile(1, self::FULL_COOKIE);
+
+        ($this->createHandler([$profile], manualGame: true))(new CodeRedeemBatchMessage());
+        ($this->createHandler([$profile, self::profile(2, self::FULL_COOKIE)], manualGame: true))(new CodeRedeemBatchMessage());
+
+        $this->assertSame([['u1']], array_column($this->groupNotifications, 0));
+    }
+
     public function testACodeNotifiedByAnOlderVersionIsNotSentAgain(): void
     {
-        $this->cache->save($this->cache->getItem(sprintf('manual_redeemed_%d_OLD', HonkaiImpact3rdService::getGameId()))->set(true));
+        // As Version20270101224430 copies it from the cache of that version
+        $old = new GameCode('hi3', new RedeemCode('OLD'), new \DateTimeImmutable('2026-12-01'));
+        $old->announce(new \DateTimeImmutable('2026-12-01'));
+        $old->update(null);
+        $this->gameCodes->save([$old]);
 
         ($this->createHandler([self::profile(1, self::FULL_COOKIE)], manualGame: true, codes: ['OLD', 'NEW']))(new CodeRedeemBatchMessage());
 
         $this->assertCount(1, $this->groupNotifications);
         $this->assertCount(1, $this->groupNotifications[0][1]->getFields());
         $this->assertStringContainsString('NEW', (string) $this->groupNotifications[0][1]->getFields()[0]->getValue());
+        $this->assertTrue($old->isActive());
     }
 
     public function testAProfileWithoutALevelDoesNotStopTheOthers(): void

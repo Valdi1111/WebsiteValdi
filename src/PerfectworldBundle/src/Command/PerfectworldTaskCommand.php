@@ -70,7 +70,7 @@ class PerfectworldTaskCommand extends AbstractTaskCommand
         return [
             'code_redeem' => new ManualTask(
                 'Redeem codes: notifies the new codes, to redeem in game',
-                note: 'Batch only. Each code is notified once per profile',
+                note: 'Batch only. Each code is notified once',
             ),
             'catalog_update' => new ManualTask(
                 'Rebuild the Neverness to Everness item catalog from NTE_Assets and backfill the stored pulls',

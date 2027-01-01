@@ -29,7 +29,7 @@ Both background **MessageHandlers** and `GryphlineGameProfileNormalizer` inspect
 | :--- | :--- | :--- | :--- | :--- |
 | `GameInterface` | `GryphlineBundle` | — | — | Base contract for a Gryphline/SKPort game service (`getGameId()`, `getGameBiz()`, `getGameName()`, `getIcon()`, `getLogger()`, `getSkportUtils()`). |
 | `HasCheckInInterface` | `GryphlineBundle` | `CheckInTrait` | `webCheckIn`, `webMissedCheckIn` | The game supports signed daily check-in on SKPort (`/web/v1/game/{biz}/attendance`), enabling **Auto Check-In** and **Missed Check-In**. |
-| `HasCodeRedemptionInterface` | `GryphlineBundle` | — | `codeRedeem` | The site redeems the codes of the game: `redeemCode()`. It extends `HasCodeNotificationsInterface` of the GamesBundle (`getRedeemCodesPath()`, `getRedeemCodeInstructions()`), for the codes left to the player. |
+| `HasCodeRedemptionInterface` | `GryphlineBundle` | — | `codeRedeem` | The site redeems the codes of the game: `redeemCode()`. It extends the interface of the same name of the GamesBundle (`getRedeemCodesPath()`, `getRedeemCodeInstructions()` for the codes left to the player). |
 | `HasNotesInterface` | `GamesBundle` | `NotesTrait` | — | The game exposes the *Real-Time Card Detail* endpoint (`/api/v1/game/{biz}/card/detail`) on SKPort to read live profile data (`ArknightsEndfieldNotes`). |
 | `HasStaminaInterface` | `GamesBundle` | `NotesTrait` | `staminaCheck`, `staminaThreshold` | The game exposes real-time Stamina/Sanity and full recovery timestamp, enabling **Stamina Reminder**. |
 | `HasDailiesInterface` | `GamesBundle` | `NotesTrait` | `dailiesCheck` | The game exposes daily progress (*Daily Activation* `100/100`), enabling the regional **Dailies Reminder**. |
@@ -102,16 +102,16 @@ The `code_redeem` task (every 15 minutes) reads the active codes of `https://api
 
 | Outcome | Codes | What the site does |
 | :--- | :--- | :--- |
-| Redeemed | `0` | Remembers the code and notifies it with its rewards |
-| Useless | `11000`, `11003` and `11007` unknown, `11004` expired, `11005` and `11010` already used by the player, `13001` to `13003` over the limit | Remembers the code, without a message |
-| By hand | `11002` needs a confirmation, `11008`, `11009` and `11011` for another channel or platform (the site always declares Windows and channel 6), `12001` character not verified, `12003` and `12004` requirements not met, every answer that is not in this table | Remembers the code and notifies it with the reason and where to redeem it in game |
+| Redeemed | `0` | Saves the code and notifies it with its rewards |
+| Useless | `11000`, `11003` and `11007` unknown, `11004` expired, `11005` and `11010` already used by the player, `13001` to `13003` over the limit | Saves the code, without a message |
+| By hand | `11002` needs a confirmation, `11008`, `11009` and `11011` for another channel or platform (the site always declares Windows and channel 6), `12001` character not verified, `12003` and `12004` requirements not met, every answer that is not in this table | Saves the code and notifies it with the reason and where to redeem it in game |
 | Later | `11006` not started, `12002` and `13005` busy, `15001` too many attempts | Tries again at the next run. After `15001` no other code of the profile is sent |
 
-- **Once per code and per profile** (`RedemptionMemory`): `processed_{profile}_{code}` in `gryphline.code_notifications.cache`, which never expires. Clearing the pool sends every active code to Gryphline again, which answers "already used".
-- **Left to the player**: a code "by hand" is remembered only after its message has left. For a player that no notification can reach it is remembered for a day, then sent again.
-- **Lost login**: the new codes are notified once per profile to redeem by hand (`ManualCodeNotifier`). They are not remembered as processed, so the site redeems them when the session works again. An account with `token_refresh_failed` is not sent to Gryphline, and a login refused here is not asked again for a day, unless the player logs in again. Without this pause, a renewal of the SKPort session that still works would clear the flag, and the player would get "Session Expired" and "Session Restored" all day.
-- **Pace**: two seconds after each code, ten codes per message, and one message per profile in the queue (`pending_{profile}`, 30 minutes at most). The limit of Gryphline is not known. The `games-redeem` worker reads the queue, so the other tasks do not wait for these pauses.
-- **On request**: the chat command `/redeem` (`GryphlineCodeRedeemer`) sends a code also when it is remembered, and answers with the message of Gryphline.
+- **Once per code and per profile**: the result, the answer code and the rewards are in `gryphline_redeemed_code` ([design notes](../GamesBundle/README.md#4-design-notes) of the GamesBundle). The "Redeem Codes" page of the profile shows them.
+- **Left to the player**: a code "by hand" is saved only after its message has left, so a failed send is tried again. It stays in "To redeem" on the page until the player marks it as redeemed. A player that no notification can reach finds it there.
+- **Lost login**: the new codes are notified once per profile to redeem by hand (`ManualCodeNotifier`). They are saved as not redeemed yet, so the site redeems them when the session works again. An account with `token_refresh_failed` is not sent to Gryphline, and a login refused here is not asked again for a day, unless the player logs in again. Without this pause, a renewal of the SKPort session that still works would clear the flag, and the player would get "Session Expired" and "Session Restored" all day.
+- **Pace**: two seconds after each code, ten codes per message, and one message per profile in the queue (`RedemptionQueue`: `pending_{profile}` in `gryphline.redeem_attempts.cache`, 30 minutes at most). The limit of Gryphline is not known. The `games-redeem` worker reads the queue, so the other tasks do not wait for these pauses.
+- **On request**: the chat command `/redeem` (`GryphlineCodeRedeemer`) sends a code also when it was already processed, and answers with the message of Gryphline. A redeemed code is saved, a refused one is not: it could stop the task from trying it.
 - **Batch only**: `gryphline:task code_redeem` takes no `--profile-id`.
 - **Measured on 2027-01-01**: an invented code answered `11003`, an expired one `11004`, used ones `11005`, and a false token `12001`. A successful redemption was not seen: the test account had no active code left to redeem.
 

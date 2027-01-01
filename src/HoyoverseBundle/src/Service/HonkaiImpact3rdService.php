@@ -2,10 +2,9 @@
 
 namespace App\HoyoverseBundle\Service;
 
-use App\HoyoverseBundle\Model\Game\CodeRedemptionTrait;
+use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\GameService;
-use App\HoyoverseBundle\Model\Game\HasCodeRedemptionInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
@@ -14,10 +13,8 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 #[AsAlias(GameInterface::class, target: self::TYPE)]
 #[AutoconfigureTag(name: 'hoyoverse.game.id', attributes: ['key' => self::GAME_ID])]
 #[AutoconfigureTag(name: 'hoyoverse.game.biz', attributes: ['key' => self::GAME_BIZ])]
-class HonkaiImpact3rdService extends GameService implements HasCodeRedemptionInterface
+class HonkaiImpact3rdService extends GameService implements HasCodeNotificationsInterface
 {
-    use CodeRedemptionTrait;
-
     public const string TYPE = "honkai-impact-3rd";
     public const string GAME_BIZ = "bh3_global";
     public const int GAME_ID = 1;
@@ -90,13 +87,13 @@ class HonkaiImpact3rdService extends GameService implements HasCodeRedemptionInt
         return "You've already checked in today, Captain~";
     }
 
-    public function getCodeRedemptionManualReason(): string
+    public function getRedeemCodeInstructions(): string
     {
         return "Redeem this code via the in-game exchange center.";
     }
 
-    public function getUrlFetchRedeemableCodes(): string
+    public function getRedeemCodesPath(): string
     {
-        return "https://api.ennead.cc/mihoyo/honkai/codes";
+        return '/mihoyo/honkai/codes';
     }
 }

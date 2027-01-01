@@ -17,7 +17,3 @@ cache:
         kurogames.ww_catalog.cache:
             adapter: cache.adapter.filesystem
             default_lifetime: 0
-        # Redeem codes already notified per game profile, and accounts told to log in again: never expire
-        kurogames.code_notifications.cache:
-            adapter: cache.adapter.filesystem
-            default_lifetime: 0

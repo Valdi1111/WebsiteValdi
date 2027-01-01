@@ -174,9 +174,9 @@ class GenshinImpactService extends GameService implements HasNotesInterface, Has
         return $monthData[$currency === GameDiaryCurrency::PRIMOGEM ? 'current_primogems' : 'current_mora'] ?? null;
     }
 
-    public function getUrlFetchRedeemableCodes(): string
+    public function getRedeemCodesPath(): string
     {
-        return "https://api.ennead.cc/mihoyo/genshin/codes";
+        return '/codes/genshin';
     }
 
     public function getRedemptionLink(): string

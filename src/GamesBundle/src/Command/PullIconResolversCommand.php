@@ -14,8 +14,8 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 #[AsCommand(
-    name: 'app:pulls:icon-resolvers',
-    description: 'Testa e confronta tutti i provider di icone pull per un determinato gioco e item.',
+    name: 'games:pulls:icon-resolvers',
+    description: 'Show the image URLs that each source gives for an item of a game',
 )]
 class PullIconResolversCommand extends Command
 {
@@ -30,11 +30,11 @@ class PullIconResolversCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addOption('game', 'g', InputOption::VALUE_REQUIRED, 'gameBiz (es. hk4e_global, hkrpg_global, nap_global, endfield)')
-            ->addOption('id', null, InputOption::VALUE_OPTIONAL, 'item_id dell\'item')
-            ->addOption('name', null, InputOption::VALUE_OPTIONAL, 'Nome inglese dell\'item')
-            ->addOption('type', 't', InputOption::VALUE_OPTIONAL, 'Tipo item (Character, Weapon, Light Cone, Agents, W-Engine, Bangboo, char, weapon)')
-            ->addOption('check-http', null, InputOption::VALUE_NONE, 'Verifica HTTP GET sugli URL restituiti mostrando status e dimensione');
+            ->addOption('game', 'g', InputOption::VALUE_REQUIRED, 'gameBiz, e.g. hk4e_global, hkrpg_global, nap_global, endfield')
+            ->addOption('id', null, InputOption::VALUE_OPTIONAL, 'Id of the item')
+            ->addOption('name', null, InputOption::VALUE_OPTIONAL, 'English name of the item')
+            ->addOption('type', 't', InputOption::VALUE_OPTIONAL, 'Type of the item (Character, Weapon, Light Cone, Agents, W-Engine, Bangboo, char, weapon)')
+            ->addOption('check-http', null, InputOption::VALUE_NONE, 'Request the URLs and show the status and the size');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -43,7 +43,7 @@ class PullIconResolversCommand extends Command
         $gameBiz = (string) $input->getOption('game');
 
         if ($gameBiz === '' || !$this->resolverManager->supportsGameBiz($gameBiz)) {
-            $io->error(sprintf('gameBiz non valido o non supportato: "%s"', $gameBiz));
+            $io->error(sprintf('The pulls of the game "%s" have no images.', $gameBiz));
             return Command::FAILURE;
         }
 
@@ -57,7 +57,7 @@ class PullIconResolversCommand extends Command
         $candidates = $this->resolverManager->resolveCandidateUrlsDetailedByGameBiz($gameBiz, $query);
 
         if ($candidates === []) {
-            $io->warning('Nessun provider registrato per questo gameBiz.');
+            $io->warning('No source for this game.');
             return Command::SUCCESS;
         }
 
@@ -75,19 +75,19 @@ class PullIconResolversCommand extends Command
                 $previewRows[] = [
                     $entry['priority'],
                     $entry['resolver'],
-                    $entry['preview_url'] ?? ($entry['preview_error'] ? 'ERR: ' . $entry['preview_error'] : '(null: icona)'),
+                    $entry['preview_url'] ?? ($entry['preview_error'] ? 'ERR: ' . $entry['preview_error'] : '(null: icon)'),
                     $checkHttp ? $this->checkHttp($entry['preview_url']) : '-',
                 ];
             }
         }
 
-        $io->section('Icona');
+        $io->section('Icon');
         $io->table(['Priority', 'Resolver', 'Resolved URL', 'HTTP Check'], $iconRows);
 
         // Artwork of the click-to-zoom preview (filter games_pull_item_preview); without one the preview uses the icon
-        $io->section('Artwork (anteprima)');
+        $io->section('Artwork (preview)');
         if ($previewRows === []) {
-            $io->text('Nessun provider con artwork: l\'anteprima usa l\'icona.');
+            $io->text('No source has an artwork: the preview shows the icon.');
         } else {
             $io->table(['Priority', 'Resolver', 'Resolved URL', 'HTTP Check'], $previewRows);
         }

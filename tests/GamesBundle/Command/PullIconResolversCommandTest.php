@@ -76,6 +76,6 @@ class PullIconResolversCommandTest extends TestCase
         $tester->execute(['--game' => 'hkrpg_global', '--id' => '1102']);
 
         $tester->assertCommandIsSuccessful();
-        $this->assertStringContainsString('Nessun provider con artwork', $tester->getDisplay());
+        $this->assertStringContainsString('No source has an artwork', $tester->getDisplay());
     }
 }

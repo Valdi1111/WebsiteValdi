@@ -14,7 +14,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Generates the images of the items of the games by hand, until the end: PullImageWarmup does it on the worker after each
  * update of a catalog.
  */
-#[AsCommand(name: 'app:pulls:warmup-icons', description: 'Generate the cached icons and artworks of the items of the games')]
+#[AsCommand(name: 'games:pulls:warmup-icons', description: 'Generate the cached icons and artworks of the items of the games')]
 class PullIconsWarmupCommand extends Command
 {
     public function __construct(

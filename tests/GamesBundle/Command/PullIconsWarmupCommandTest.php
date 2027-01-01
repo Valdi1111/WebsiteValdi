@@ -32,7 +32,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * app:pulls:warmup-icons over two Genshin profiles, an Endfield one and one of a game without images, with an operator
+ * games:pulls:warmup-icons over two Genshin profiles, an Endfield one and one of a game without images, with an operator
  * that only the catalog has and the real path rules; LiipImagine's FilterService is a stub that records its calls.
  */
 class PullIconsWarmupCommandTest extends TestCase

@@ -54,8 +54,8 @@ Browser: files served directly from public/media/cache/games_pull_item_icon/ and
 | **`PullItemPreviewBinaryLoader`** | `src/GamesBundle/src/Service/PullItemPreviewBinaryLoader.php` | Data loader `games.pull_item_preview_loader`: the artwork candidates, then the icon ones only when the item has no artwork. |
 | **`TrimFilterLoader`** (CoreBundle) | `src/CoreBundle/src/Service/TrimFilterLoader.php` | LiipImagine filter `trim` (option `threshold`, the opacity up to which a pixel counts as transparent, default 0.05): removes the transparent borders, including the nearly invisible haze many artworks spread over their canvas (imagick driver, images with an alpha channel only). |
 | **`PullImageWarmup`** | `src/GamesBundle/src/Service/PullImageWarmup.php` | Makes the images that are not there, of the items of the catalogs and of the stored pulls. Every update of a catalog starts it (`WarmUpPullImagesMessage`, on `library_async`). |
-| **`PullIconsWarmupCommand`** | `src/GamesBundle/src/Command/PullIconsWarmupCommand.php` | `app:pulls:warmup-icons`: the same by hand, until the end (see §6). |
-| **`PullIconResolversCommand`** | `src/GamesBundle/src/Command/PullIconResolversCommand.php` | CLI diagnostic tool (`app:pulls:icon-resolvers`) to inspect the resolved icon and artwork URLs and test CDN responses. |
+| **`PullIconsWarmupCommand`** | `src/GamesBundle/src/Command/PullIconsWarmupCommand.php` | `games:pulls:warmup-icons`: the same by hand, until the end (see §6). |
+| **`PullIconResolversCommand`** | `src/GamesBundle/src/Command/PullIconResolversCommand.php` | CLI diagnostic tool (`games:pulls:icon-resolvers`) to inspect the resolved icon and artwork URLs and test CDN responses. |
 
 ### Path Encoding Rules (`PullItemIconPathCodec`)
 - When `itemId` is present and matches `^[A-Za-z0-9_-]+$` (HSR, ZZZ, Endfield, Neverness to Everness, Wuthering Waves):
@@ -159,17 +159,17 @@ The game profile avatar (square, `profile.icon_url`, no preview) is the separate
   ```
 - **Test URL resolution and live CDN responses**:
   ```bash
-  php bin/console app:pulls:icon-resolvers -g hkrpg_global --id=1001 -t Character --check-http
-  php bin/console app:pulls:icon-resolvers -g nap_global --id=1011 -t Agents --check-http
-  php bin/console app:pulls:icon-resolvers -g hk4e_global --name="Keqing" -t Character --check-http
-  php bin/console app:pulls:icon-resolvers -g endfield --id=chr_0004_pelica -t char --check-http
-  php bin/console app:pulls:icon-resolvers -g wuwa --id=<resourceId> -t resonator --check-http
-  php bin/console app:pulls:icon-resolvers -g sp --name="Cinderella" -t Character --check-http
+  php bin/console games:pulls:icon-resolvers -g hkrpg_global --id=1001 -t Character --check-http
+  php bin/console games:pulls:icon-resolvers -g nap_global --id=1011 -t Agents --check-http
+  php bin/console games:pulls:icon-resolvers -g hk4e_global --name="Keqing" -t Character --check-http
+  php bin/console games:pulls:icon-resolvers -g endfield --id=chr_0004_pelica -t char --check-http
+  php bin/console games:pulls:icon-resolvers -g wuwa --id=<resourceId> -t resonator --check-http
+  php bin/console games:pulls:icon-resolvers -g sp --name="Cinderella" -t Character --check-http
   ```
 - **Generate the images by hand**, e.g. after a cache clear: the next update of the catalogs does it too, at 06:00.
   ```bash
-  php bin/console app:pulls:warmup-icons
-  php bin/console app:pulls:warmup-icons --filter=games_pull_item_icon --game=endfield
+  php bin/console games:pulls:warmup-icons
+  php bin/console games:pulls:warmup-icons --filter=games_pull_item_icon --game=endfield
   ```
   - The items are the ones of the catalogs (`getCatalogItems()` of the resolvers) and the distinct ones of the stored pulls of every profile. Of the catalog of Neverness to Everness only the characters, the Arcs and what has an illustration: the other 2,000 entries are materials. The pulls of Genshin Impact have a name and no id, so its images are made by name, and for the 5★ by id too, for the ones that are added by hand.
   - Both filters by default (`--filter` can be repeated), every game or the one of `--game=<gameBiz>`. The images already cached are left alone and counted apart; `--force` generates them again.

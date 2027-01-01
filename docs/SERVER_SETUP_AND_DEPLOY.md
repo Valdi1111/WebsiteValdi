@@ -233,7 +233,7 @@ After the release where the worker makes the images of the items of the games, t
 
 ```bash
 php bin/console liip:imagine:cache:remove --filter=games_pull_item_icon --filter=games_pull_item_preview --env=prod
-php bin/console app:pulls:warmup-icons --env=prod
+php bin/console games:pulls:warmup-icons --env=prod
 ```
 
 After the release where only the worker makes the covers of the books, run `php bin/console books:covers:warmup --env=prod` once, as the deploy user, when the `library` worker runs. Until then the covers that no page had asked for are not shown ([details](../src/BooksBundle/README.md#48-making-the-images-of-the-covers-bookscoverswarmup)).

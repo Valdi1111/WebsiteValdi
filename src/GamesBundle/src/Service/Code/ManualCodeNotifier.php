@@ -91,16 +91,17 @@ class ManualCodeNotifier
      * the page where the player redeems each code.
      *
      * @param list<RedeemCode> $codes
+     * @param string|null      $redemptionLink null for a game without such a page
      *
      * @return int number of messages
      */
-    public function notifyProfile(CacheItemPoolInterface $cache, GameProfileInterface $profile, array $codes, string $instructions, string $redemptionLink): int
+    public function notifyProfile(CacheItemPoolInterface $cache, GameProfileInterface $profile, array $codes, string $instructions, ?string $redemptionLink = null): int
     {
         $sent = 0;
         foreach (array_chunk($this->findNewCodes($cache, $profile, $codes), self::MAX_CODES_PER_NOTIFICATION) as $chunk) {
             $embed = $this->embedFactory->create($profile, 'Code Redeem', self::describe($chunk, $instructions));
             foreach ($chunk as $code) {
-                self::addCode($embed, $code, sprintf('[%1$s](%2$s?code=%1$s)', $code->code, $redemptionLink));
+                self::addCode($embed, $code, $redemptionLink === null ? sprintf('`%s`', $code->code) : sprintf('[%1$s](%2$s?code=%1$s)', $code->code, $redemptionLink));
             }
 
             $this->notificationService->sendToUser($profile->getAccount()->getUser(), $embed);

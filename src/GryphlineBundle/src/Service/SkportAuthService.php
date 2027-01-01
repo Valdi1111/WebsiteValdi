@@ -230,7 +230,7 @@ class SkportAuthService
             ->setTitle($recovered ? 'Gryphline Session Restored' : 'Gryphline Session Expired')
             ->setDescription($recovered
                 ? "The session of Gryphline account #{$accountId} is working again."
-                : "Gryphline refused the session of account #{$accountId}: log in again on the site (Re-login). Check-in, reminders and pulls sync are paused until then.")
+                : "Gryphline refused the session of account #{$accountId}: log in again on the site (Re-login). Check-in, reminders, code redemption and pulls sync are paused until then.")
             ->setColor($recovered ? 0x57F287 : 0xED4245)
             ->setFooterText('Gryphline account')
             ->setTimestamp(new \DateTimeImmutable());
@@ -324,7 +324,7 @@ class SkportAuthService
     }
 
     /**
-     * Obtains the U8 token required for Endfield webview record APIs.
+     * Obtains the U8 token of the player, for the pull records and for the redemption of the codes.
      *
      * @throws SkportAuthException
      */

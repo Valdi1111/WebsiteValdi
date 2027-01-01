@@ -6,11 +6,13 @@ use App\GamesBundle\Model\GameNotes\GameNotesDailies;
 use App\GamesBundle\Model\GameNotes\GameNotesProgressMetric;
 use App\GamesBundle\Model\GameNotes\GameNotesWeeklies;
 use App\GryphlineBundle\Entity\GryphlineAccount;
+use App\GryphlineBundle\Entity\GryphlineGameProfile;
+use App\GryphlineBundle\Exception\SkportUnavailableException;
+use App\GryphlineBundle\Model\Code\GiftCodeAnswer;
 use App\GryphlineBundle\Model\Game\CheckInTrait;
 use App\GryphlineBundle\Model\Game\GameInterface;
 use App\GryphlineBundle\Model\Game\HasCheckInInterface;
 use App\GamesBundle\Model\Game\HasCheckInStatusInterface;
-use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\GamesBundle\Model\Game\HasDailiesInterface;
 use App\GamesBundle\Model\Game\HasManualPullsInterface;
 use App\GamesBundle\Model\Game\HasNotesInterface;
@@ -18,6 +20,7 @@ use App\GamesBundle\Model\Game\HasStaminaInterface;
 use App\GamesBundle\Model\Game\HasWeekliesInterface;
 use App\GryphlineBundle\Model\Game\GryphlinePullTrait;
 use App\GryphlineBundle\Model\Game\HasAutoPullImportInterface;
+use App\GryphlineBundle\Model\Game\HasCodeRedemptionInterface;
 use App\GryphlineBundle\Model\Game\NotesTrait;
 use App\GryphlineBundle\Model\Notes\ArknightsEndfieldNotes;
 use App\GamesBundle\Model\GameNotes\GameNotesStamina;
@@ -28,8 +31,10 @@ use App\GryphlineBundle\Service\Catalog\AkeCatalog;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\ObjectMapper\ObjectMapperInterface;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
+use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -37,7 +42,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 #[AutoconfigureTag(name: 'gryphline.game.biz', attributes: ['key' => self::GAME_BIZ])]
 #[AutoconfigureTag(name: 'gryphline.game.id', attributes: ['key' => self::GAME_ID])]
-class ArknightsEndfieldService implements GameInterface, HasCheckInInterface, HasCheckInStatusInterface, HasNotesInterface, HasStaminaInterface, HasDailiesInterface, HasWeekliesInterface, HasCodeNotificationsInterface, HasAutoPullImportInterface, HasManualPullsInterface
+class ArknightsEndfieldService implements GameInterface, HasCheckInInterface, HasCheckInStatusInterface, HasNotesInterface, HasStaminaInterface, HasDailiesInterface, HasWeekliesInterface, HasCodeRedemptionInterface, HasAutoPullImportInterface, HasManualPullsInterface
 {
     use CheckInTrait;
     use NotesTrait;
@@ -47,6 +52,9 @@ class ArknightsEndfieldService implements GameInterface, HasCheckInInterface, Ha
     public const string GAME_BIZ = 'endfield';
     public const string GAME_NAME = 'Arknights: Endfield';
     public const string GAME_ICON = 'https://static.skport.com/asset/game/endfield_d7c90672bc2f53dd8f3eb9fea06b3cfd.png';
+
+    /** Call of the redemption page of the game (ef-webview.gryphline.com/page/giftcode) */
+    private const string REDEEM_CODE_URL = 'https://game-hub.gryphline.com/giftcode/api/redeem';
 
     /**
      * Timezone of the servers by getParsedTimezone() of the profile. Not gryphline.timezones, which are the hours of
@@ -226,5 +234,29 @@ class ArknightsEndfieldService implements GameInterface, HasCheckInInterface, Ha
     public function getRedeemCodeInstructions(): string
     {
         return 'Redeem in game: Settings → Platform & Account → Exchange Code.';
+    }
+
+    public function redeemCode(GryphlineGameProfile $profile, string $u8Token, string $code): GiftCodeAnswer
+    {
+        try {
+            $body = $this->httpClient->request(Request::METHOD_POST, self::REDEEM_CODE_URL, [
+                'json' => [
+                    'channelId' => '6',
+                    'code' => $code,
+                    'confirm' => false,
+                    'platform' => 'Windows',
+                    'serverId' => (string) $profile->getServerId(),
+                    'token' => $u8Token,
+                ],
+                'timeout' => 10,
+            ])->toArray();
+        } catch (HttpClientExceptionInterface) {
+            throw new SkportUnavailableException();
+        }
+        if (!is_int($body['code'] ?? null)) {
+            throw new SkportUnavailableException();
+        }
+
+        return new GiftCodeAnswer($body['code'], is_string($body['msg'] ?? null) ? $body['msg'] : '');
     }
 }

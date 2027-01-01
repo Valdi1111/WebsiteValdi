@@ -2,7 +2,7 @@
 
 The **`PerfectworldBundle`** is the Perfect World provider of the unified games frontend ([`GamesBundle`](../GamesBundle/README.md), tab **Perfect World** on `games.<domain>`). It currently manages **Neverness to Everness (NTE)** (`game_id = 1`, `game_biz = nte`).
 
-It supports Perfect World Games account login (email + one-time code, or a token pasted from the NTE website), game profile sync from the account role list, and a pull tracker fed **only by manual imports** of [nte-exporter](https://github.com/RishiMenon2004/nte-exporter) files: the gacha history travels only inside the game protocol, so there is no server-side sync.
+It supports Perfect World Games account login (email + one-time code, or a token pasted from the NTE website), game profile sync from the account role list, a notification of the new redeem codes, and a pull tracker fed **only by manual imports** of [nte-exporter](https://github.com/RishiMenon2004/nte-exporter) files: the gacha history travels only inside the game protocol, so there is no server-side sync.
 
 ---
 

@@ -76,7 +76,7 @@
   Complete reference for `HoyoverseBundle` (Genshin Impact, Honkai: Star Rail, Zenless Zone Zero, Honkai Impact 3rd, Tears of Themis): direct email/password login with GeeTest Aigis & Email OTP, cookie management & auto-refresh, daily check-in, automatic promo code redemption, real-time Game Notes & Endgame reminders, Diary currency sync with a completeness check per month, and Pulls Tracker (automatic `stoken_v2` & PowerShell script import).
 
 - 🛰️ **[Gryphline Bundle Guide](../src/GryphlineBundle/README.md)**  
-  Complete reference for `GryphlineBundle` (Arknights: Endfield): direct email/password login with GeeTest v4, `ACCOUNT_TOKEN` OAuth 3-step exchange & `HMAC-SHA256` request signing, SKPort daily check-in, Stamina/Dailies/Weeklies reminders, redeem code notifications, and automatic Headhunting Pulls sync via `u8_token`.
+  Complete reference for `GryphlineBundle` (Arknights: Endfield): direct email/password login with GeeTest v4, `ACCOUNT_TOKEN` OAuth 3-step exchange & `HMAC-SHA256` request signing, SKPort daily check-in, Stamina/Dailies/Weeklies reminders, automatic code redemption, and automatic Headhunting Pulls sync via `u8_token`.
 - 🧭 **[Perfect World Bundle Guide](../src/PerfectworldBundle/README.md)**  
   Reference for `PerfectworldBundle` (Neverness to Everness): Perfect World Games email + code or token login, profile sync from the role list, redeem code notifications, multi-file nte-exporter imports (old-export repair, identity and upsert rules, board/Arc pity), and the NTE_Assets item catalog with icons.
 - 👑 **[Elementa Games Bundle Guide](../src/ElementagamesBundle/README.md)**  

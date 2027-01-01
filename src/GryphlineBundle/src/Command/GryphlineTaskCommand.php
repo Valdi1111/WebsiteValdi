@@ -97,8 +97,8 @@ class GryphlineTaskCommand extends AbstractTaskCommand
                 'Does not notify a reward claimed before. Without --profile-id, one message for all the games of a user, as chosen in "Notifications"',
             ),
             'code_redeem' => new ManualTask(
-                'Redeem codes: notifies the new codes, to redeem in game',
-                note: 'Batch only. Each code is notified once per profile',
+                'Redeem codes: redeems the new codes and notifies the result',
+                note: 'Batch only. Each code is sent once per profile',
             ),
             'stamina' => new ManualTask(
                 'Stamina reminder: notifies when stamina is within the profile threshold',

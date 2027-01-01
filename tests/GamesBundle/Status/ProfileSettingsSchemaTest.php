@@ -10,6 +10,7 @@ use App\GamesBundle\Model\Game\HasWeekliesInterface;
 use App\GamesBundle\Model\Profile\ProfileSetting;
 use App\GryphlineBundle\Model\Game\HasAutoPullImportInterface;
 use App\GryphlineBundle\Model\Game\HasCheckInInterface;
+use App\GryphlineBundle\Model\Game\HasCodeRedemptionInterface as GryphlineHasCodeRedemptionInterface;
 use App\GryphlineBundle\Status\GryphlineProfileSettings;
 use App\HoyoverseBundle\Model\Game\HasCodeRedemptionInterface;
 use App\HoyoverseBundle\Model\Game\HasDiaryInterface;
@@ -59,7 +60,7 @@ class ProfileSettingsSchemaTest extends TestCase
     {
         $this->assertSame([
             HasCheckInInterface::class => ['skportCheckIn', 'skportMissedCheckIn'],
-            HasCodeNotificationsInterface::class => ['codeRedeem'],
+            GryphlineHasCodeRedemptionInterface::class => ['codeRedeem'],
             HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
             HasDailiesInterface::class => ['dailiesCheck'],
             HasWeekliesInterface::class => ['weekliesCheck'],

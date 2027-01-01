@@ -20,7 +20,7 @@ http_client:
             headers:
                 'Accept': 'application/json'
                 'User-Agent': 'WebsiteValdi/1.0'
-        # Redeem codes of the games whose codes are only notified (RedeemCodeNotifier)
+        # Active redeem codes of Endfield, NTE and Wuthering Waves (RedeemCodeNotifier)
         games.redeemable_codes.client:
             base_uri: 'https://api.ennead.cc'
             timeout: 10

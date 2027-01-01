@@ -14,8 +14,9 @@ use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExcep
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Reads the redeem codes of the games whose codes the site does not redeem (HasCodeNotificationsInterface), and notifies
- * them with the rules of ManualCodeNotifier. Each provider gives its own pool of the codes already notified.
+ * Reads the redeem codes of a game (fetchCodes(), also for the automatic redemption of GryphlineBundle). For the games
+ * whose codes the site does not redeem, it notifies them with the rules of ManualCodeNotifier: each provider gives its own
+ * pool of the codes already notified.
  */
 class RedeemCodeNotifier
 {

@@ -78,9 +78,6 @@ class GryphlineGameProfile implements PullsReminderProfileInterface
     #[ORM\Column(options: ["default" => "1"])]
     private ?bool $skportMissedCheckIn = true;
 
-    /**
-     * New redeem codes are only notified, the player redeems them in game.
-     */
     #[ORM\Column(options: ["default" => "1"])]
     private ?bool $codeRedeem = true;
 

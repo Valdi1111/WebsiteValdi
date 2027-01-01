@@ -8,13 +8,14 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * New redeem codes of Arknights: Endfield and Neverness to Everness are notified, on by default as for the other games.
+ * New codes of Arknights: Endfield are redeemed and those of Neverness to Everness notified, on by default as for the
+ * other games.
  */
 final class Version20270101171932 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Add the code notification setting to the Gryphline and Perfect World profiles';
+        return 'Add the code setting to the Gryphline and Perfect World profiles';
     }
 
     public function up(Schema $schema): void

@@ -7,7 +7,6 @@ gryphline:
             cron: '0 20 * * *'
         skport_missed_check_in:
             cron: '0 14 * * *'
-        # Notification only: the codes are redeemed in game
         code_redeem:
             cron: '*/15 * * * *'
         stamina:

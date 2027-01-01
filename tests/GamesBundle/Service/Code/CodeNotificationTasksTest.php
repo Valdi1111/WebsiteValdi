@@ -8,11 +8,8 @@ use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Service\Code\ManualCodeNotifier;
 use App\GamesBundle\Service\Code\RedeemCodeNotifier;
-use App\GryphlineBundle\Entity\GryphlineAccount;
-use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Message\Batch\CodeRedeemBatchMessage as GryphlineCodeRedeemBatchMessage;
 use App\GryphlineBundle\MessageHandler\Batch\CodeRedeemBatchHandler as GryphlineCodeRedeemBatchHandler;
-use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
 use App\PerfectworldBundle\Entity\PerfectworldAccount;
 use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
 use App\PerfectworldBundle\Message\Batch\CodeRedeemBatchMessage as PerfectworldCodeRedeemBatchMessage;
@@ -28,8 +25,9 @@ use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
- * The "code_redeem" task of Arknights: Endfield and Neverness to Everness, with the handlers, the game services and the
- * pools of the container. The rules shared with Wuthering Waves are in CodeRedeemHandlersTest and ManualCodeNotifierTest.
+ * The "code_redeem" task of Neverness to Everness with the handler, the game service and the pool of the container, and
+ * the schedule and the pool of Gryphline (its task is in CodeRedeemBatchHandlerTest). The rules shared with Wuthering
+ * Waves are in CodeRedeemHandlersTest and ManualCodeNotifierTest.
  */
 class CodeNotificationTasksTest extends KernelTestCase
 {
@@ -60,27 +58,6 @@ class CodeNotificationTasksTest extends KernelTestCase
         new \ReflectionProperty($profile, 'id')->setValue($profile, 7);
 
         return $profile;
-    }
-
-    public function testEndfieldCodesAreNotifiedOnce(): void
-    {
-        $profile = self::withId(new GryphlineGameProfile()->setAccount(new GryphlineAccount()->setUser(new User()->setDiscordUserId('u1')))->setGameUid('1234567'));
-        $repository = $this->createMock(GryphlineGameProfileRepository::class);
-        $repository->expects($this->exactly(2))->method('findEligibleProfiles')->with('codeRedeem', 'endfield')->willReturn([$profile]);
-        static::getContainer()->set(GryphlineGameProfileRepository::class, $repository);
-        // From the answer of 2027-01-01
-        $this->replaceNotifier('[{"code":"ENDFIELDV2","rewards":["Sticker: 1st Anniversary Transparent Card x1","T-Creds x107000"]}]');
-        static::getContainer()->get('gryphline.code_notifications.cache')->clear();
-
-        $handler = static::getContainer()->get(GryphlineCodeRedeemBatchHandler::class);
-        $handler(new GryphlineCodeRedeemBatchMessage());
-        $handler(new GryphlineCodeRedeemBatchMessage());
-
-        self::assertSame(array_fill(0, 2, 'GET https://api.ennead.cc/codes/endfield'), $this->requests);
-        self::assertCount(1, $this->sent);
-        self::assertSame('Arknights: Endfield - Code Redeem', $this->sent[0]->getTitle());
-        self::assertStringContainsString('Settings → Platform & Account → Exchange Code', (string) $this->sent[0]->getDescription());
-        self::assertSame("`ENDFIELDV2`\nSticker: 1st Anniversary Transparent Card x1\nT-Creds x107000", $this->sent[0]->getFields()[0]->getValue());
     }
 
     public function testNteCodesAreNotifiedOnce(): void

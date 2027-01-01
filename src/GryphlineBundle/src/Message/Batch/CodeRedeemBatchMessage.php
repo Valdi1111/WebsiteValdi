@@ -7,7 +7,7 @@ use App\GamesBundle\Message\TaskMessageInterface;
 use Symfony\Component\Messenger\Attribute\AsMessage;
 
 /**
- * Notifies the new redeem codes to every eligible game profile ("code_redeem" task): they are redeemed in game.
+ * Redeems the new codes for every eligible game profile ("code_redeem" task).
  */
 #[AsMessage('gryphline')]
 class CodeRedeemBatchMessage implements TaskMessageInterface, FeatureFlagMessageInterface

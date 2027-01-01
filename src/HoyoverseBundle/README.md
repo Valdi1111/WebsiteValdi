@@ -126,7 +126,7 @@ Two scheduled tasks ensure no HoYoLAB daily check-in is missed:
 
 **Status read**: `HasCheckInStatusInterface::getCheckInStatus()` (all five games, through `GameService`) reads the `info` endpoint only, never `sign`, for the status views; the answer is cached 10 minutes per profile (`hoyoverse.check_in_status.cache`) and deleted by `checkIn()` once the reward is claimed or found claimed. A failed or captcha-blocked claim keeps the entry, which still reads "not signed".
 
-**Run a task now**: `php bin/console hoyoverse:task [<task>]` runs any scheduled task by hand (check-in, codes, reminders, diary and pulls sync, cookie renewal, banner catalogs), as the scheduler does for every eligible profile or, with `--profile-id`, for given profiles whatever their settings. `--list` shows the tasks, `--region` limits a regional task, `--sync` handles the messages in the console instead of queuing them (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
+**Run a task now**: `php bin/console hoyoverse:task [<task>]` runs any scheduled task by hand (check-in, codes, reminders, diary and pulls sync, cookie renewal, banner catalogs, timeline), as the scheduler does for every eligible profile or, with `--profile-id`, for given profiles whatever their settings. `--list` shows the tasks, `--region` limits a regional task, `--sync` handles the messages in the console instead of queuing them (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
 
 ---
 
@@ -446,12 +446,13 @@ The gacha logs say neither which banner (phase) a pull belongs to nor whether an
   - **Nothing is written,** and pity never reads the flag. "UP" shows on S cards and on S and A rows.
 - **Outcome of an S (`outcome`):** the S rows of the limited banners say whether the S was a win, a loss or a guarantee (GamesBundle § 2), from the flags above. In Genshin, a rate-up character given by Capturing Radiance reads as a win, because the records do not tell it apart, and the weapon banner looks at its two rate-up weapons, not at the one chosen with the Epitomized Path.
 - **Per-phase breakdown:** with a lookup, the limited banners add `pools` (GamesBundle § 2): one entry per phase with its label (`<version> · <title> · <S rate-ups>`, names as in the records), pulls, S count, the phase limits `start_at` / `end_at` in server time and its S rate-ups (`featured`, shaped like pull rows so the controllers add their `icon_url`: game id on HSR and ZZZ, name on Genshin); pulls outside every phase share one entry named after the banner. A pull belongs to the running phase that started last (lowest id on equal starts); on ZZZ the rerun banners prefer the rerun phases and the other banners the others. A phase is a rerun when it has a title, or when all its S rate-ups were released in an earlier version.
-- **Updates:** tasks `gi_catalog_update`, `hsr_catalog_update` and `zzz_catalog_update` (Mondays 06:00, 06:05 and 06:10; messages `{Gi,Hsr,Zzz}CatalogUpdateMessage` on the `hoyoverse` transport; an aborted build is retried within the transport's retry policy and the previous catalog stays) and the commands below. A build returning fewer phases than the stored catalog is refused the same way, as a truncated file would otherwise replace the history.
+- **Updates:** tasks `gi_catalog_update`, `hsr_catalog_update` and `zzz_catalog_update` (every day at 06:00, 06:05 and 06:10; messages `{Gi,Hsr,Zzz}CatalogUpdateMessage` on the `hoyoverse` transport; an aborted build is retried within the transport's retry policy and the previous catalog stays) and the commands below. A build returning fewer phases than the stored catalog is refused the same way, as a truncated file would otherwise replace the history.
   ```bash
   php bin/console hoyoverse:gi-catalog:update
   php bin/console hoyoverse:hsr-catalog:update
   php bin/console hoyoverse:zzz-catalog:update
   ```
+- **Timeline:** the daily `timeline_update` task (06:30) gives the banners of Genshin Impact and Zenless Zone Zero to the timeline of the games from these catalogs, and reads the events and banners of Honkai: Star Rail from the calendar of `api.ennead.cc` ([GamesBundle § 2.2](../GamesBundle/README.md#22-timeline)).
 - **Checked on real data** (EU profiles): the 239 S pulls of the limited banners of the three games all fall in a phase, and no S follows a lost one without being featured.
   - The A pulls (2,079) keep the guarantee too. The exceptions are the null cases above, plus one Genshin weapon pair (two Favonius Warbow in Luna II.1).
 - **Not covered:** HSR collaboration warps (not in irminsul), Genshin Chronicled Wish (the rate-up is the player's choice), servers other than EU (the UTC+8 conversion is generic, but only EU data was checked).

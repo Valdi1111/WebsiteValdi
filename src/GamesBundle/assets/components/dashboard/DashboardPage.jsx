@@ -3,6 +3,7 @@ import PageBody from "@CoreBundle/components/layout/PageBody";
 import ProviderContexts from "@GamesBundle/components/ProviderContexts";
 import DashboardAttention from "@GamesBundle/components/dashboard/DashboardAttention";
 import DashboardCard from "@GamesBundle/components/dashboard/DashboardCard";
+import DashboardEndingSoon from "@GamesBundle/components/dashboard/DashboardEndingSoon";
 import useDashboard from "@GamesBundle/components/dashboard/useDashboard";
 import GameProfileSettingsDrawer from "@GamesBundle/components/game-profile/GameProfileSettingsDrawer";
 import GameProfileStatusDrawer from "@GamesBundle/components/game-profile/GameProfileStatusDrawer";
@@ -46,6 +47,7 @@ export default function DashboardPage({ providers }) {
                         statuses={statuses}
                         onSelect={({ key }) => cards.current[key].scrollIntoView({ behavior: "smooth", block: "center" })}
                     />
+                    <DashboardEndingSoon/>
                     <div style={{ display: "grid", gridTemplateColumns: COLUMNS, gap }}>
                         {providers.map((provider) => {
                             const drawerEntry = drawer.entry?.provider === provider ? drawer.entry : null;

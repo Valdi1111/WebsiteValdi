@@ -13,8 +13,8 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  *    version starts at a fixed server time ($phaseTwoStart), but irminsul sometimes writes another one: the start of
  *    a non-first phase without zone is moved to that time, and the end of a first phase without zone, on the start
  *    date of a non-first phase of the same version, to one second before it.
- *  - Endfield: a time without zone is UTC-5, and every banner ends at 12:00 UTC-5, so an end without zone becomes
- *    11:59:59 (irminsul sometimes writes 16:59:59).
+ *  - Endfield: a time without zone is UTC-5, and an end without zone becomes 11:59:59: the banners end at 12:00
+ *    UTC-5, except the last ones of a version (17:00), which irminsul does not tell well.
  *  - NTE: every time carries UTC+8, nothing is rewritten.
  *  - Wuthering Waves: like HoYoverse, a time without zone is the local time of the player's server and the non-first
  *    phases of a version ("3.7.2", "3.4.3") start at 10:00:00 server time, the first one ending at 09:59:59 on that

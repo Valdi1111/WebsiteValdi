@@ -16,6 +16,7 @@ use App\HoyoverseBundle\Model\RuntimeAccountData;
 use App\HoyoverseBundle\Repository\HoyoverseAccountRepository;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
 use App\HoyoverseBundle\Service\HoyolabCookieUtilsService;
+use App\HoyoverseBundle\Service\Pull\HoyoverseServerTimezoneResolver;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
@@ -46,6 +47,7 @@ class HoyoverseProfileProvider extends AbstractGameProfileProvider
         /** @var array<string, array<string, array{days_before_end: int}>> game key => mode key => window */
         #[Autowire(param: 'hoyoverse.endgames_reminder')]
         private readonly array $endgamesReminder = [],
+        private readonly HoyoverseServerTimezoneResolver $serverTimezoneResolver = new HoyoverseServerTimezoneResolver(),
     ) {
         parent::__construct($accountRepository, $gameProfileRepository, $locatorByGameBiz);
     }
@@ -77,6 +79,11 @@ class HoyoverseProfileProvider extends AbstractGameProfileProvider
         }
 
         return AccountHealth::ok();
+    }
+
+    public function getServerTimezone(GameProfileInterface $profile): \DateTimeZone
+    {
+        return $profile instanceof HoyoverseGameProfile ? $this->serverTimezoneResolver->getServerTimezoneForProfile($profile) : new \DateTimeZone('UTC');
     }
 
     /**

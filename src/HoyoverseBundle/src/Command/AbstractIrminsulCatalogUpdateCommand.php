@@ -8,7 +8,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Manual update of a HoYoverse banner catalog from irminsul.gg; the weekly update runs as the "<game>_catalog_update"
+ * Manual update of a HoYoverse banner catalog from irminsul.gg; the daily update runs as the "<game>_catalog_update"
  * task of the hoyoverse schedule.
  */
 abstract class AbstractIrminsulCatalogUpdateCommand extends Command

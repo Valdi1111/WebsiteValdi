@@ -45,7 +45,7 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
  */
 #[AsCommand(
     name: 'hoyoverse:task',
-    description: 'Run a HoYoverse scheduled task now (check-in, codes, reminders, diary and pulls sync, cookie renewal, banner catalogs), for every eligible profile or for given profiles'
+    description: 'Run a HoYoverse scheduled task now (check-in, codes, reminders, diary and pulls sync, cookie renewal, banner catalogs, timeline), for every eligible profile or for given profiles'
 )]
 class HoyoverseTaskCommand extends AbstractTaskCommand
 {
@@ -158,6 +158,10 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
                 'Pulls history sync with the stoken_v2, one page chain per banner',
                 $this->createPullsSyncMessages(...),
                 'GI, ZZZ; per profile: tracked like the "Sync" button',
+            ),
+            'timeline_update' => new ManualTask(
+                'Read the events of Honkai: Star Rail and the banners of Genshin Impact, Honkai: Star Rail and Zenless Zone Zero for the timeline',
+                note: 'Same as games:timeline:update --provider=hoyoverse',
             ),
             'pulls_reminder' => new ManualTask(
                 'Pulls import reminder: notifies when the pulls were not imported for the days chosen in the profile (30 by default)',

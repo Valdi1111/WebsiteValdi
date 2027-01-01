@@ -66,4 +66,9 @@ interface GameProfileProviderInterface
      * In how many days of 24 hours before its end an endgame mode is reminded, and stands out on the dashboard.
      */
     public function getEndgameDaysBeforeEnd(HasEndgamesInterface $game, EndgameDefinition $mode): int;
+
+    /**
+     * Time zone of the server of the profile, a fixed offset. Not the time zone of its reminders.
+     */
+    public function getServerTimezone(GameProfileInterface $profile): \DateTimeZone;
 }

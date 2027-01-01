@@ -195,7 +195,7 @@ Task `token_refresh`, daily at 10:00: by day, because its notifications ring a p
 
 - `Status/KurogamesProfileProvider`: slug `ww` (aliases `wuwa`, `wuthering-waves`); sections `stamina`, `dailies`, `weeklies` (`/status`, `/stamina`, `/dailies`, `/weeklies` and the status drawer); account health from `token_refresh_failed`. Building a context makes no API call.
 - `Status/KurogamesProfileSettings`: `code_redeem`, `stamina`, `dailies`, `weeklies`, `pulls_reminder`, the keys of the same features on the other providers. The profile normalizer derives its conditional settings from it.
-- `php bin/console kurogames:task [<task>] [--profile-id=…] [--region=…] [--sync] [--list]`: `stamina`, `dailies_reminder`, `weeklies_reminder` and `code_redeem` also run for given profiles; `token_refresh` (per account), `catalog_update` and `pulls_reminder` only as a batch (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
+- `php bin/console kurogames:task [<task>] [--profile-id=…] [--region=…] [--sync] [--list]`: `stamina`, `dailies_reminder`, `weeklies_reminder` and `code_redeem` also run for given profiles; `token_refresh` (per account), `catalog_update`, `timeline_update` and `pulls_reminder` only as a batch (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
 - Settings UI: `ProfileSettingsSections` (the shared sections: code notification, Waveplates reminder and threshold `-1`–`240`, dailies and weeklies reminders), inside the shared settings drawer.
 
 ---
@@ -419,6 +419,7 @@ Scheduled tasks (`config/packages/kurogames.yaml`, run by hand with `php bin/con
 | `code_redeem` | `*/15 * * * *` | global | New redeem codes (notification only) |
 | `token_refresh` | `0 10 * * *` | global | Renews the accounts whose access token expires within 24 hours |
 | `catalog_update` | `0 6 * * *` | global | Rebuilds the catalog from nanoka and irminsul.gg |
+| `timeline_update` | `30 6 * * *` | global | Gives the banners of the catalog to the timeline ([GamesBundle § 2.2](../GamesBundle/README.md#22-timeline)) |
 | `pulls_reminder` | `0 18 * * *` | global | Pulls not imported for `pulls_reminder_days` (30 by default) |
 
 The same file sets the timezone of each region (`kurogames.timezones`, defaults in § 1.1).

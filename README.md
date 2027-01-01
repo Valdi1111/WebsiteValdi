@@ -13,7 +13,7 @@ Each functional domain is isolated into its own **Symfony Bundle** under [`src/`
 | *(shared `/login`, `/logout`)* | [`CoreBundle`](src/CoreBundle) | Authentication, permissions, File Manager, Standard Table, notifications, UI kit |
 | `anime.<domain>` | [`AnimeBundle`](src/AnimeBundle) | Anime tracker (MAL/AniList), automated episode downloader & file manager |
 | `books.<domain>` | [`BooksBundle`](src/BooksBundle) | E-Book library, shelves, in-browser EPUB reader (`foliate-js`), notes & file manager |
-| `games.<domain>` | [`GamesBundle`](src/GamesBundle) | Unified games frontend (a dashboard with the live status of every game profile, then one tab per provider) and code shared by game provider bundles |
+| `games.<domain>` | [`GamesBundle`](src/GamesBundle) | Unified games frontend (a dashboard with the live status of every game profile, a timeline of the events and banners, then one tab per provider) and code shared by game provider bundles |
 | *(`games.<domain>` → HoYoverse tab)* | [`HoyoverseBundle`](src/HoyoverseBundle) | HoYoLAB automation, check-in, promo code redemption, notes/endgame reminders, Diary & Pulls Tracker |
 | *(`games.<domain>` → Gryphline tab)* | [`GryphlineBundle`](src/GryphlineBundle) | Gryphline/SKPort automation (Arknights: Endfield), check-in, code redemption, reminders & Headhunting Pulls |
 | *(`games.<domain>` → Perfect World tab)* | [`PerfectworldBundle`](src/PerfectworldBundle) | Perfect World account login, profiles & code notifications (Neverness to Everness) with a Pulls Tracker fed by nte-exporter imports |

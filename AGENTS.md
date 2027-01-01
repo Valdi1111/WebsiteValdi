@@ -84,6 +84,16 @@ the server by the title of their section.
 Publishing a release deploys it to production. Publish only when the person you
 work for asks for it.
 
+## Documentation
+
+The documentation changes with the code, in the same commit:
+
+- When you change a feature, correct what its documentation says about it: the
+  README of the bundle, and `docs/` when the steps on the server change.
+- When you add a feature, describe it where its bundle describes the others.
+- When nothing that is written there becomes wrong or is missing, such as after
+  a bug fix or a refactoring, write nothing.
+
 ## Writing
 
 These rules apply to comments, commit messages, docs and anything written for

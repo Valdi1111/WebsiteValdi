@@ -92,7 +92,7 @@ Two scheduled tasks handle daily check-in for *Arknights: Endfield* (`/web/v1/ga
 
 **Status read**: `HasCheckInStatusInterface::getCheckInStatus()` reads `GET /web/v1/game/endfield/attendance` only, never the claim, for the status views (with the same session renewal on a 401); the answer is cached 10 minutes per profile (`gryphline.check_in_status.cache`) and deleted by `checkIn()` once the reward is claimed or found claimed.
 
-**Run a task now**: `php bin/console gryphline:task [<task>]` runs any scheduled task by hand (check-in, codes, stamina, reminders, pulls sync, catalog), as the scheduler does for every eligible profile or, with `--profile-id`, for given profiles whatever their settings. `--list` shows the tasks, `--region` limits a regional task, `--sync` handles the messages in the console instead of queuing them (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
+**Run a task now**: `php bin/console gryphline:task [<task>]` runs any scheduled task by hand (check-in, codes, stamina, reminders, pulls sync, catalog, timeline), as the scheduler does for every eligible profile or, with `--profile-id`, for given profiles whatever their settings. `--list` shows the tasks, `--region` limits a regional task, `--sync` handles the messages in the console instead of queuing them (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
 
 ### 3.1 Redeem codes
 
@@ -230,8 +230,16 @@ The API window only covers the last months, so the oldest S pulls are missing an
   - **Multiple weapon pools:** a weapon banner with several featured 6★ also owns the other weapon pools of its major.minor (1.2.2: `weponbox_1_2_2` and `weponbox_1_2_3`, one weapon each).
   - **RE-Factor banners** (`title` "RE-Factor Headhunting" / "RE-Factor Issue") go to the rerun pool whose rate-ups they feature. Several banners on one rerun pool are its runs #1, #2…; a pull takes the run containing it, else the run of its `pool_version`.
   - **Featured items:** a matched pool takes irminsul's featured 6★ as its rate-up items (`up_source: irminsul`), since AkeData lists only two of the four Joint operators (Laevatain, Gilberta, Ardelia, Pogranichnik). A disagreement is logged as a warning, and unmatched pools keep AkeData's list (`up_source: akedata`).
-  - **Times:** phases opening a patch start at 11:00 UTC+8, as written. Other times are UTC-5, and every banner ends at 12:00 UTC-5, so ends are normalized to 11:59:59 UTC-5. An end year earlier than the start is moved to the next year. The runs are stored in UTC, the convention of `pulled_at` (`gachaTs`).
+  - **Times:** phases opening a patch start at 11:00 UTC+8, as written. Other times are UTC-5, and the ends are normalized to 11:59:59 UTC-5: the banners end at 12:00, except the last ones of a version, at 17:00 (§ 5.8). An end year earlier than the start is moved to the next year. The runs are stored in UTC, the convention of `pulled_at` (`gachaTs`).
   - **Failures:** irminsul.gg being unreachable never fails the build. The previous runs and irminsul rate-ups are kept for the same pools.
+
+### 5.8 Events and banners for the timeline
+The daily `timeline_update` task (06:30) reads the events and the banners for the timeline of the games ([GamesBundle § 2.2](../GamesBundle/README.md#22-timeline)), one entry per server (`US_EU`, `SEA`).
+
+- **Events** (`Service/Timeline/AkeEventReader`): `ActivityTable.json` and `TimeRangeTable.json` of AkeData. What has no closing time is permanent and is left out, and so are the operator trials (type 9), which last as long as their banner. For AIC Support (type 25) and Contingency Contract (type 30) the closing time of the table is the one of their shop, days after the end: they end when the last stage, the shop, opens. The English names are in `I18nTextTable_EN.json` (15 MB), read only when an event is new. The events of a version are in the tables only once it is out.
+- **Banners** (`Service/Timeline/AkeBannerReader`): the irminsul.gg banners, the next ones included, with the closing time of `TimeRangeTable.json` when a time id has their version and opens with them (`time_special_*`, `time_joint_*`, `time_rerun_*`, `time_weaponbox_*`). Without it a banner ends at 11:59:59 server time: for the last ones of a version, 5 hours early on the American server and 18 on the Asian one. The runs of the catalog (§ 5.7) keep that end.
+
+---
 
 ## 6. Bundle API Endpoint Summary
 

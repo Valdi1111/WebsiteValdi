@@ -20,7 +20,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 #[AsCommand(
     name: 'kurogames:task',
-    description: 'Run a Kuro Games scheduled task now (stamina, reminders, codes, token refresh, catalog), for every eligible profile or for given profiles'
+    description: 'Run a Kuro Games scheduled task now (stamina, reminders, codes, token refresh, catalog, timeline), for every eligible profile or for given profiles'
 )]
 class KurogamesTaskCommand extends AbstractTaskCommand
 {
@@ -99,6 +99,10 @@ class KurogamesTaskCommand extends AbstractTaskCommand
             ),
             'catalog_update' => new ManualTask(
                 'Rebuild the Wuthering Waves catalog from nanoka (items) and irminsul.gg (banners)',
+            ),
+            'timeline_update' => new ManualTask(
+                'Read the banners of Wuthering Waves for the timeline',
+                note: 'Same as games:timeline:update --provider=kurogames',
             ),
             'pulls_reminder' => new ManualTask(
                 'Pulls import reminder: notifies when the pulls were not imported for the days chosen in the profile (30 by default)',

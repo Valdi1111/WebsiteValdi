@@ -13,6 +13,7 @@ use App\KurogamesBundle\Model\Game\GameInterface;
 use App\KurogamesBundle\Model\RuntimeAccountData;
 use App\KurogamesBundle\Repository\KurogamesAccountRepository;
 use App\KurogamesBundle\Repository\KurogamesGameProfileRepository;
+use App\KurogamesBundle\Service\Pull\WwConveneBanners;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
@@ -64,6 +65,14 @@ class KurogamesProfileProvider extends AbstractGameProfileProvider
         }
 
         return AccountHealth::ok();
+    }
+
+    public function getServerTimezone(GameProfileInterface $profile): \DateTimeZone
+    {
+        $game = $this->findGameService($profile);
+        $timezone = $game !== null && $profile instanceof KurogamesGameProfile ? WwConveneBanners::findServerTimezone($game, $profile) : null;
+
+        return $timezone ?? new \DateTimeZone('UTC');
     }
 
     /**

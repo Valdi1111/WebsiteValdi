@@ -11,6 +11,7 @@ use App\GryphlineBundle\Message\Batch\SkportCheckInBatchMessage;
 use App\GryphlineBundle\Message\Batch\SkportMissedCheckInBatchMessage;
 use App\GryphlineBundle\Message\Batch\StaminaCheckBatchMessage;
 use App\GryphlineBundle\Message\Batch\SyncPullsBatchMessage;
+use App\GryphlineBundle\Message\Batch\TimelineUpdateMessage;
 use App\GryphlineBundle\Message\Batch\WeekliesReminderBatchMessage;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -66,6 +67,7 @@ class GryphlineBundle extends AbstractBundle
         GameTasksConfiguration::addTaskNode($tasksNode, 'stamina', StaminaCheckBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'sync_pulls', SyncPullsBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'pulls_reminder', PullsReminderBatchMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'timeline_update', TimelineUpdateMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'catalog_update', AkeCatalogUpdateMessage::class);
 
         // 2. Regional tasks (regional = true)

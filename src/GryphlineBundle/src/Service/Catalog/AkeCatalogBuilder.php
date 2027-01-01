@@ -8,8 +8,6 @@ use App\GamesBundle\Service\Irminsul\IrminsulPhaseNormalizer;
 use App\GamesBundle\Service\Irminsul\IrminsulTimeRules;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
-use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExceptionInterface;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Builds the compact Endfield catalog (operators, weapons and gacha pools) from the AkeData datamine.
@@ -53,7 +51,6 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 class AkeCatalogBuilder
 {
-    private const string MANIFEST_PATH = 'manifest.json';
     private const string ITEM_TABLE_FILE = 'ItemTable.json';
     private const string TEXT_TABLE_FILE = 'I18nTextTable_EN.json';
     private const string IMAGE_INDEX_PATH = 'asset-sync-index.json';
@@ -102,12 +99,8 @@ class AkeCatalogBuilder
     /** Weapon type of the irminsul weapon ids (T*10000+NN) */
     private const array IRMINSUL_WEAPON_TYPES = [1 => 'sword', 2 => 'funnel', 3 => 'claym', 5 => 'lance', 6 => 'pistol'];
 
-    /** Relative TableCfg directory published by the manifest (e.g. "public/1.6.4/11944529-13/TableCfg"). */
-    private const string TABLE_CFG_PATH_PATTERN = '#^[A-Za-z0-9_@-][A-Za-z0-9._@-]*(/[A-Za-z0-9_@-][A-Za-z0-9._@-]*)*$#';
-
     public function __construct(
-        #[Target('gryphline.akedata.client')]
-        private readonly HttpClientInterface $httpClient,
+        private readonly AkeDataClient $akeData,
         #[Target('gryphline')]
         private readonly LoggerInterface $logger,
         private readonly IrminsulClient $irminsulClient,
@@ -128,15 +121,15 @@ class AkeCatalogBuilder
     public function build(?string $versionId = null): array
     {
         $versionId = $versionId !== null && trim($versionId) !== '' ? trim($versionId) : null;
-        ['id' => $versionId, 'table_cfg_path' => $tableCfgPath] = $this->resolveVersion($versionId);
+        ['id' => $versionId, 'table_cfg_path' => $tableCfgPath] = $this->akeData->resolveVersion($versionId);
 
         // The decoded tables are only referenced by the argument, so they are freed when the call returns
-        $candidates = $this->collectCandidates($this->fetchJson(sprintf('%s/%s', $tableCfgPath, self::ITEM_TABLE_FILE)));
+        $candidates = $this->collectCandidates($this->akeData->fetchJson(sprintf('%s/%s', $tableCfgPath, self::ITEM_TABLE_FILE)));
         if ($candidates === []) {
             throw new \RuntimeException(sprintf('AkeData %s of version %s has no operator or weapon.', self::ITEM_TABLE_FILE, $versionId));
         }
 
-        $items = $this->resolveNames($candidates, $this->fetchJson(sprintf('%s/%s', $tableCfgPath, self::TEXT_TABLE_FILE)));
+        $items = $this->resolveNames($candidates, $this->akeData->fetchJson(sprintf('%s/%s', $tableCfgPath, self::TEXT_TABLE_FILE)));
         if ($items === []) {
             throw new \RuntimeException(sprintf('No operator or weapon name could be resolved from AkeData %s of version %s.', self::TEXT_TABLE_FILE, $versionId));
         }
@@ -171,34 +164,6 @@ class AkeCatalogBuilder
             'items' => $items,
             'pools' => $pools,
         ];
-    }
-
-    /**
-     * @return array{id: string, table_cfg_path: string}
-     */
-    private function resolveVersion(?string $versionId): array
-    {
-        $manifest = $this->fetchJson(self::MANIFEST_PATH);
-
-        $versionId ??= is_string($manifest['latest'] ?? null) && $manifest['latest'] !== '' ? $manifest['latest'] : null;
-        if ($versionId === null) {
-            throw new \RuntimeException('The AkeData manifest has no latest version.');
-        }
-
-        foreach (is_array($manifest['versions'] ?? null) ? $manifest['versions'] : [] as $version) {
-            if (!is_array($version) || ($version['id'] ?? null) !== $versionId) {
-                continue;
-            }
-
-            $tableCfgPath = is_string($version['tableCfgPath'] ?? null) ? trim($version['tableCfgPath'], '/') : '';
-            if (!preg_match(self::TABLE_CFG_PATH_PATTERN, $tableCfgPath) || in_array('..', explode('/', $tableCfgPath), true)) {
-                throw new \RuntimeException(sprintf('The AkeData manifest has no usable tableCfgPath for version "%s".', $versionId));
-            }
-
-            return ['id' => $versionId, 'table_cfg_path' => $tableCfgPath];
-        }
-
-        throw new \RuntimeException(sprintf('The AkeData manifest has no version "%s".', $versionId));
     }
 
     /**
@@ -280,7 +245,7 @@ class AkeCatalogBuilder
     private function addImages(array $items, array $iconIds, string $versionId): array
     {
         try {
-            $images = $this->fetchJson(self::IMAGE_INDEX_PATH)['datasets']['images'] ?? null;
+            $images = $this->akeData->fetchJson(self::IMAGE_INDEX_PATH)['datasets']['images'] ?? null;
             if (!is_string($images['root'] ?? null) || !is_array($images['files'] ?? null) || $images['files'] === []) {
                 throw new \RuntimeException(sprintf('AkeData file %s has no image.', self::IMAGE_INDEX_PATH));
             }
@@ -329,7 +294,7 @@ class AkeCatalogBuilder
         ['file' => $file, 'up_field' => $upField] = self::POOL_TABLES[$category];
 
         try {
-            $poolTable = $this->fetchJson(sprintf('%s/%s', $tableCfgPath, $file));
+            $poolTable = $this->akeData->fetchJson(sprintf('%s/%s', $tableCfgPath, $file));
         } catch (\RuntimeException $e) {
             $this->logger->warning('Endfield catalog built without the pools of a table', [
                 'version' => $versionId,
@@ -785,18 +750,5 @@ class AkeCatalogBuilder
     private static function toUtc(array $time): string
     {
         return IrminsulPhaseNormalizer::toInstant($time)->setTimezone(new \DateTimeZone('UTC'))->format(AkeCatalog::RUN_DATE_FORMAT);
-    }
-
-    /**
-     * @return array<int|string, mixed>
-     */
-    private function fetchJson(string $path): array
-    {
-        try {
-            // toArray() decodes big integers as strings and fails on HTTP errors or invalid JSON
-            return $this->httpClient->request('GET', '/' . $path)->toArray();
-        } catch (HttpClientExceptionInterface $e) {
-            throw new \RuntimeException(sprintf('AkeData file %s could not be read: %s', $path, $e->getMessage()), 0, $e);
-        }
     }
 }

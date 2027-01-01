@@ -27,6 +27,8 @@ class FakeProfileProvider extends AbstractGameProfileProvider
 
     public ?\Throwable $contextError = null;
 
+    public string $serverTimezone = '+01:00';
+
     /** @var array<string, array{0: string, 1?: list<string>}> */
     public array $slugs = ['fake_game' => ['fg', ['fake']]];
 
@@ -60,6 +62,11 @@ class FakeProfileProvider extends AbstractGameProfileProvider
         foreach ($this->services as $gameBiz => $service) {
             yield $this->describeGame($gameBiz, 'Game ' . $gameBiz, null, $this->slugs);
         }
+    }
+
+    public function getServerTimezone(GameProfileInterface $profile): \DateTimeZone
+    {
+        return new \DateTimeZone($this->serverTimezone);
     }
 
     protected function findProfile(int $profileId): ?GameProfileInterface

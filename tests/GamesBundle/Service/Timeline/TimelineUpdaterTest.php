@@ -81,9 +81,21 @@ class TimelineUpdaterTest extends TestCase
             new TimelineEntry('hsr', self::item('banner', '2027-01-04', '2027-01-18', TimelineKind::Banner)),
         ];
 
-        $this->updater(new FakeTimelineReader([self::item('other', '2026-12-20', '2027-01-10')]))->update();
+        $this->updater(new FakeTimelineReader([self::item('other', '2027-01-05', '2027-01-10')]))->update();
 
         $this->assertSame(['banner', 'other', 'running'], $this->storedKeys());
+    }
+
+    /**
+     * Neverness to Everness lists its next events in the notice of an update, which it can withdraw after some days.
+     */
+    public function testTheNextItemsStayWhenTheSourceHasNoneAtAll(): void
+    {
+        $this->stored = [new TimelineEntry('hsr', self::item('next', '2027-01-04', '2027-01-18'))];
+
+        $this->updater(new FakeTimelineReader([self::item('running', '2026-12-20', '2027-01-10')]))->update();
+
+        $this->assertSame(['next', 'running'], $this->storedKeys());
     }
 
     public function testTheSameKeyInTwoRegionsGivesTwoEntries(): void
@@ -114,23 +126,22 @@ class TimelineUpdaterTest extends TestCase
             $updater->update();
             $this->fail('The task must fail, to be retried');
         } catch (\RuntimeException $e) {
-            $this->assertStringContainsString('ake: down; ww: The source has no usable event.', $e->getMessage());
+            $this->assertStringContainsString('ake: down; ww: The source has no usable entry.', $e->getMessage());
         }
         $this->assertSame(['1', 'next', 'next'], $this->storedKeys());
     }
 
-    public function testASourceThatLosesOneOfItsKindsChangesNothing(): void
+    public function testASourceWithoutOneOfItsKindsKeepsItsEntries(): void
     {
-        $this->stored = [new TimelineEntry('hsr', self::item('next', '2027-01-04', '2027-01-18', TimelineKind::Banner))];
-        $updater = $this->updater(new FakeTimelineReader([self::item('1', '2026-12-20', '2027-01-10')], kinds: [TimelineKind::Event, TimelineKind::Banner]));
+        $this->stored = [
+            new TimelineEntry('tot', self::item('next', '2027-01-04', '2027-01-18', TimelineKind::Banner)),
+            new TimelineEntry('tot', self::item('cancelled', '2027-01-04', '2027-01-18')),
+        ];
 
-        try {
-            $updater->update();
-            $this->fail('The task must fail');
-        } catch (\RuntimeException $e) {
-            $this->assertStringContainsString('hsr: The source has no usable banner.', $e->getMessage());
-        }
-        $this->assertSame(['next'], $this->storedKeys());
+        $counts = $this->updater(new FakeTimelineReader([self::item('1', '2027-01-03', '2027-01-10')], 'tot', kinds: [TimelineKind::Event, TimelineKind::Banner]))->update();
+
+        $this->assertSame(['tot' => 1], $counts);
+        $this->assertSame(['1', 'next'], $this->storedKeys());
     }
 
     public function testOnlyTheReadersOfTheProviderRun(): void

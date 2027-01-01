@@ -33,6 +33,18 @@ final readonly class TimelineItem
     ) {
     }
 
+    public function overlaps(TimelineDate $start, TimelineDate $end): bool
+    {
+        $utc = new \DateTimeZone('UTC');
+
+        return $this->start->toInstant($utc) < $end->toInstant($utc) && $start->toInstant($utc) < $this->end->toInstant($utc);
+    }
+
+    public function withDates(TimelineDate $start, TimelineDate $end): self
+    {
+        return clone($this, ['start' => $start, 'end' => $end]);
+    }
+
     /**
      * One banner per phase of an irminsul.gg list, named after its featured items. A phase without any is skipped.
      *

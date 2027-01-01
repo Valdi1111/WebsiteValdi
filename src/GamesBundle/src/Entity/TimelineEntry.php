@@ -67,7 +67,7 @@ class TimelineEntry
     {
         $this->name = mb_substr($item->name, 0, 255);
         $this->category = $item->category;
-        $this->label = $item->label;
+        $this->label = $item->label !== null ? mb_substr($item->label, 0, 100) : null;
         $this->start = $item->start;
         $this->end = $item->end;
         $this->imageUrl = $item->imageUrl;

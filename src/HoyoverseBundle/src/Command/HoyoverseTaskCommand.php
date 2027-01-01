@@ -160,7 +160,7 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
                 'GI, ZZZ; per profile: tracked like the "Sync" button',
             ),
             'timeline_update' => new ManualTask(
-                'Read the events of Honkai: Star Rail and the banners of Genshin Impact, Honkai: Star Rail and Zenless Zone Zero for the timeline',
+                'Read the events and banners of the games for the timeline',
                 note: 'Same as games:timeline:update --provider=hoyoverse',
             ),
             'pulls_reminder' => new ManualTask(

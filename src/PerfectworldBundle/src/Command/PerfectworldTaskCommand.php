@@ -77,7 +77,7 @@ class PerfectworldTaskCommand extends AbstractTaskCommand
                 note: 'Same as perfectworld:nte-catalog:update, which also takes a --ref',
             ),
             'timeline_update' => new ManualTask(
-                'Read the banners of Neverness to Everness for the timeline',
+                'Read the events and banners of Neverness to Everness for the timeline',
                 note: 'Same as games:timeline:update --provider=perfectworld',
             ),
             'pulls_reminder' => new ManualTask(

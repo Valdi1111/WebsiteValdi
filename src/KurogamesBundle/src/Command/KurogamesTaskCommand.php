@@ -101,7 +101,7 @@ class KurogamesTaskCommand extends AbstractTaskCommand
                 'Rebuild the Wuthering Waves catalog from nanoka (items) and irminsul.gg (banners)',
             ),
             'timeline_update' => new ManualTask(
-                'Read the banners of Wuthering Waves for the timeline',
+                'Read the events and banners of Wuthering Waves for the timeline',
                 note: 'Same as games:timeline:update --provider=kurogames',
             ),
             'pulls_reminder' => new ManualTask(

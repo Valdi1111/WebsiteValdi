@@ -23,8 +23,9 @@ It supports the Elementa passport login (email + password, with the Tencent capt
 | **Pulls import reminder** | ✅ | Daily `pulls_reminder` task: a notification when the last import is as old as the days chosen in the profile (30 by default), then after the same days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). The only notification of the profiles: their settings hold its switch, and nothing is sent until the player links the account of a notification platform |
 | **PowerShell export script** | ✅ | Self-hosted script that reads the history while the game opens it and writes the same file on the player's PC (no token leaves it); run on Windows 11 / Windows PowerShell 5.1 against the live game |
 | **Item icons and artworks** | ✅ | Characters and Motives, from the sp.everness.info catalog refreshed daily; found by English name (see [Item catalog and images](#item-catalog-and-images-servicecatalog-spevernessiconresolver)) |
+| **Events and banners in the timeline** | ✅ | Daily `timeline_update` task (06:30): the in-game notices, public and without login (`SpNoticeReader`). A notice appears when its event starts, so the next ones are not there ([GamesBundle § 2.2](../GamesBundle/README.md#22-timeline)) |
 | Automatic code redemption | — | No code source for Silver Palace yet |
-| Missing pulls, banner rotations | — | No manual pulls (`supports_manual_pulls` false); no source for the dates and the featured items of each banner |
+| Missing pulls, banner rotations | — | No manual pulls (`supports_manual_pulls` false); the dates and the featured items are known only for the running banners (timeline), not for the past ones |
 | Check-in, stamina, notes, pull sync | — | No web API exists; the gacha history page needs a link signed by the game |
 
 ### Game service
@@ -320,7 +321,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 | Messenger | transports `elementagames` (scheduled tasks) and `elementagames_pulls` (pull imports) |
 | Scheduler | schedule `elementagames` (`ScheduleProvider`, tasks from `config/packages/elementagames.yaml`) |
 | Cache pools | `elementagames.auth_session.cache` (10 min), `elementagames.pull_import_status.cache` (1 h), `elementagames.sp_catalog.cache` (no expiry) |
-| HTTP clients | inline SDK and gift clients (no logger); `elementagames.everness.client` (item catalog) |
+| HTTP clients | inline SDK and gift clients (no logger); `elementagames.everness.client` (item catalog), `elementagames.notices.client` (in-game notices) |
 | Logs | channels `elementagames` (`var/log/elementagames.log` in prod) and `elementagames.sp` (`var/log/elementagames-silver-palace.log`) |
 
 ### Deployment

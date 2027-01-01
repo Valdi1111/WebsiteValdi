@@ -1,0 +1,13 @@
+http_client:
+    scoped_clients:
+        # In-game notices of Wuthering Waves, public: the events and the banners of the timeline
+        kurogames.notices.client:
+            base_uri: 'https://aki-gm-resources-back-aws.aki-game.net'
+            timeout: 15
+            retry_failed:
+                max_retries: 1
+                delay: 500
+                http_codes: [ 429, 500, 502, 503, 504 ]
+            headers:
+                'Accept': 'application/json'
+                'User-Agent': 'WebsiteValdi/1.0'

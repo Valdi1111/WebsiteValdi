@@ -101,14 +101,29 @@ class AnimeSequelsCheckCommandTest extends TestCase
         self::assertStringContainsString('2 of 5 anime read on myanimelist, 3 error(s).', $tester->getDisplay());
     }
 
+    public function testATimeoutOnOneAnimeDoesNotStopTheOthers(): void
+    {
+        $timeout = new MockResponse((static function (): \Generator {
+            // An empty chunk is an idle timeout
+            yield '';
+        })());
+        $tester = $this->tester([1, 2, 3], [self::recorded('mal-34599'), $timeout, self::recorded('mal-34599')]);
+
+        self::assertSame(Command::SUCCESS, $tester->execute([]));
+
+        self::assertSame([[1, false], [2, true], [3, false]], array_map(static fn(array $saved): array => [$saved[1], $saved[2] === null], $this->saved));
+        self::assertStringContainsString('MyAnimeList anime 2 could not be read: Idle timeout reached', $tester->getDisplay());
+        self::assertStringContainsString('2 of 3 anime read on myanimelist, 1 error(s).', $tester->getDisplay());
+    }
+
     public function testATrackerThatDoesNotAnswerStopsTheCheck(): void
     {
-        $tester = $this->tester([1, 2, 3], [self::recorded('mal-34599'), new MockResponse('', ['error' => 'Connection timed out'])]);
+        $tester = $this->tester(range(1, 9), array_map(static fn(): MockResponse => new MockResponse('', ['error' => 'Connection refused']), range(1, 9)));
 
         self::assertSame(Command::FAILURE, $tester->execute([]));
 
-        self::assertCount(2, $this->requests);
-        self::assertSame([1], array_column($this->saved, 1), 'The next run starts from the one that was not read');
+        self::assertCount(3, $this->requests);
+        self::assertStringContainsString('Stopped: 0 of 9 anime read on myanimelist, 3 error(s).', $tester->getDisplay());
     }
 
     public function testATrackerThatRefusesEveryRequestStopsTheCheck(): void

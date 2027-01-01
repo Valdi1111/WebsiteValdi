@@ -1,3 +1,4 @@
+import Hint from "@CoreBundle/components/Hint";
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { InfiniteList } from "@BooksBundle/components/library/list/BookGrid";
@@ -121,15 +122,16 @@ export default function LibraryNotes() {
                 compact={isMobile}
                 noun={totalCount === 1 ? 'note' : 'notes'}
             />}
-            actions={<Button
-                icon={<DownloadOutlined/>}
-                href={api.notes().exportUrl({ q: q || undefined, color: color || undefined })}
-                disabled={notesCount === 0}
-                title="The notes shown, as a Markdown file"
-                aria-label="Export"
-            >
-                {isMobile ? null : 'Export'}
-            </Button>}
+            actions={<Hint title="The notes shown, as a Markdown file">
+                <Button
+                    icon={<DownloadOutlined/>}
+                    href={api.notes().exportUrl({ q: q || undefined, color: color || undefined })}
+                    disabled={notesCount === 0}
+                    aria-label="Export"
+                >
+                    {isMobile ? null : 'Export'}
+                </Button>
+            </Hint>}
         >
             <SearchBox value={q} onSearch={onSearch} placeholder="Search text and notes"/>
             <ListControls

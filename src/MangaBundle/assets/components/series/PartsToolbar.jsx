@@ -1,4 +1,5 @@
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
+import Hint from "@CoreBundle/components/Hint";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { formatCount } from "@CoreBundle/format-utils";
 import { isMissing, isNotice } from "@MangaBundle/utils/parts";
@@ -40,8 +41,6 @@ export default function PartsToolbar({ series, view, onView, ignoredCount, onIgn
     const uncounted = parts.filter(part => !part.counted && !isMissing(part)).length;
     const notices = parts.filter(isNotice).map(part => part.id);
     const selecting = Boolean(selection?.selecting) && !onlyDoubles && missing.length + notices.length > 0;
-    // Without a mouse it would stay open over the parts after the tap
-    const doublesHint = window.matchMedia('(hover: none)').matches ? null : onlyDoubles ? 'Show every part' : 'In more than one file: show only these';
     const textOf = (count, name) => (isMobile ? count.toLocaleString() : `${count.toLocaleString()} ${name}`);
 
     return <Flex align="center" gap={8} wrap style={{ marginBottom: isMobile ? 8 : 12 }}>
@@ -49,7 +48,7 @@ export default function PartsToolbar({ series, view, onView, ignoredCount, onIgn
             {[volumes > 0 && formatCount(volumes, 'volume'), chapters > 0 && formatCount(chapters, 'chapter')].filter(Boolean).join(', ')}
         </Typography.Text>
         {missing.length > 0 && <Tag color="red" icon={<DeleteOutlined aria-label="Not on the disk"/>} title="Not on the disk" style={{ marginInlineEnd: 0 }}>{textOf(missing.length, 'missing')}</Tag>}
-        {doublesCount > 0 && <Tooltip title={doublesHint}>
+        {doublesCount > 0 && <Hint title={onlyDoubles ? 'Show every part' : 'In more than one file: show only these'}>
             <Button
                 size="small"
                 color="orange"
@@ -61,7 +60,7 @@ export default function PartsToolbar({ series, view, onView, ignoredCount, onIgn
             >
                 {textOf(doublesCount, 'doubled')}
             </Button>
-        </Tooltip>}
+        </Hint>}
         {uncounted > 0 && <Typography.Text type="secondary" title="Left out of the count"><MinusCircleOutlined aria-label="Left out of the count"/> {textOf(uncounted, 'not counted')}</Typography.Text>}
         {ignoredCount > 0 && <Button
             size="small"

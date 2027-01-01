@@ -1,3 +1,4 @@
+import Hint from "@CoreBundle/components/Hint";
 import useEscape from "@CoreBundle/components/selection/useEscape";
 import { CloseOutlined, DownOutlined } from "@ant-design/icons";
 import { Button, Dropdown, Flex, theme as antdTheme, Tooltip, Typography } from "antd";
@@ -129,7 +130,7 @@ export default function SelectionBar({
             ...style,
         }}
     >
-        <Button type="text" icon={<CloseOutlined/>} onClick={onCancel} aria-label={cancelLabel} title={cancelLabel}/>
+        <Hint title={cancelLabel}><Button type="text" icon={<CloseOutlined/>} onClick={onCancel} aria-label={cancelLabel}/></Hint>
         {/* A long note (file names) is cut, it does not push the buttons to another line */}
         <div style={{ minWidth: 0, maxWidth: compact ? undefined : 360, flex: compact ? '1 1 0' : '0 1 auto', lineHeight: 1.3 }}>
             <Text strong ellipsis role="status" style={{ display: 'block' }}>{label}</Text>

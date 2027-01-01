@@ -20,6 +20,7 @@ import TocDrawer from "@BooksBundle/components/editor/TocDrawer";
 import { isXhtmlPath, xmlLintExtensions } from "@BooksBundle/components/editor/xmlLint";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import "@BooksBundle/styles/editor.css";
+import Hint from "@CoreBundle/components/Hint";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import {
@@ -132,6 +133,7 @@ export default function BookEdit() {
     const [previewVisible, setPreviewVisible] = React.useState(() => window.matchMedia("(min-width: 768px)").matches);
     const [reloadToken, setReloadToken] = React.useState(0);
     const [bookPreviewOpen, setBookPreviewOpen] = React.useState(false);
+    const [toolsOpen, setToolsOpen] = React.useState(false);
     // Where the cursor goes in a tab (openAt): {path, line, column, nonce}
     const [jump, setJump] = React.useState(null);
     // The key of the panel shown under the tabs (see panels), null when none
@@ -811,7 +813,7 @@ export default function BookEdit() {
                 <Tooltip title="Close the editor"><Button icon={<ArrowLeftOutlined/>} onClick={close} loading={busy === "close"} aria-label="Close"/></Tooltip>
                 {/* On a small screen the buttons keep their icon only, and the arrow is the only Close: with the labels they took
                     three rows */}
-                {isSmall && <Button icon={<FolderOpenOutlined/>} onClick={() => setBrowserOpen(true)} title="Files" aria-label="Files"/>}
+                {isSmall && <Hint title="Files"><Button icon={<FolderOpenOutlined/>} onClick={() => setBrowserOpen(true)} aria-label="Files"/></Hint>}
                 <Flex vertical style={{ flex: 1, minWidth: 120 }}>
                     <Text strong ellipsis>{title ?? "Edit EPUB"}</Text>
                     <Text type="secondary" style={{ fontSize: token.fontSizeSM }} ellipsis>
@@ -830,22 +832,24 @@ export default function BookEdit() {
                             {!isSmall && "Preview"}
                         </Button>
                     </Tooltip>
-                    <Button
-                        icon={<BookOutlined/>}
-                        onClick={() => flushAll().catch(() => {}).finally(() => setBookPreviewOpen(true))}
-                        title={isSmall ? "Book preview" : undefined}
-                        aria-label="Book preview"
-                    >
-                        {!isSmall && "Book preview"}
-                    </Button>
-                    {tools.length > 0 && <Dropdown
+                    <Hint title={isSmall ? "Book preview" : null}>
+                        <Button
+                            icon={<BookOutlined/>}
+                            onClick={() => flushAll().catch(() => {}).finally(() => setBookPreviewOpen(true))}
+                            aria-label="Book preview"
+                        >
+                            {!isSmall && "Book preview"}
+                        </Button>
+                    </Hint>
+                    {tools.length > 0 && <Hint title={isSmall && !toolsOpen ? "Tools" : null}><Dropdown
                         trigger={["click"]}
+                        onOpenChange={setToolsOpen}
                         menu={{ items: tools.map(({ key, label, icon, disabled }) => ({ key, label, icon, disabled })), onClick: ({ key }) => tools.find(tool => tool.key === key)?.onClick() }}
                     >
-                        <Button icon={<ToolOutlined/>} title={isSmall ? "Tools" : undefined} aria-label="Tools">
+                        <Button icon={<ToolOutlined/>} aria-label="Tools">
                             {!isSmall && <>Tools <DownOutlined/></>}
                         </Button>
-                    </Dropdown>}
+                    </Dropdown></Hint>}
                     <Button
                         type="primary"
                         icon={<SaveOutlined/>}
@@ -856,16 +860,17 @@ export default function BookEdit() {
                     >
                         Save
                     </Button>
-                    <Button
-                        danger
-                        icon={<DeleteOutlined/>}
-                        onClick={discard}
-                        disabled={busy !== null}
-                        title={isSmall ? "Discard changes" : undefined}
-                        aria-label="Discard changes"
-                    >
-                        {!isSmall && "Discard changes"}
-                    </Button>
+                    <Hint title={isSmall ? "Discard changes" : null}>
+                        <Button
+                            danger
+                            icon={<DeleteOutlined/>}
+                            onClick={discard}
+                            disabled={busy !== null}
+                            aria-label="Discard changes"
+                        >
+                            {!isSmall && "Discard changes"}
+                        </Button>
+                    </Hint>
                     {!isSmall && <Button icon={<CloseOutlined/>} onClick={close} disabled={busy !== null}>Close</Button>}
                 </Space>
             </Flex>

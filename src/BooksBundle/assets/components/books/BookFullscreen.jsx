@@ -1,3 +1,4 @@
+import Hint from "@CoreBundle/components/Hint";
 import { FullscreenExitOutlined, FullscreenOutlined } from "@ant-design/icons";
 import { Button } from "antd";
 import React from "react";
@@ -34,13 +35,12 @@ export default function BookFullscreen(props) {
 
     const label = isFullscreen ? "Exit full screen" : "Full screen";
 
-    return <Button
+    return <Hint title={label}><Button
         icon={isFullscreen ? <FullscreenExitOutlined/> : <FullscreenOutlined/>}
-        title={label}
         aria-label={label}
         onClick={toggleFullscreen}
         // Without the focus after a click: the space bar would press it again, instead of turning the page
         onMouseDown={event => event.preventDefault()}
         {...props}
-    />;
+    /></Hint>;
 }

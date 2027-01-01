@@ -3,7 +3,6 @@
 namespace App\GamesBundle\Command;
 
 use App\GamesBundle\Message\FeatureFlagMessageInterface;
-use App\GamesBundle\Messenger\MessageTransport;
 use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Model\Task\ManualTask;
 use App\GamesBundle\Service\ReminderGate;
@@ -14,6 +13,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\Messenger\Attribute\AsMessage;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\WrappedExceptionsInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -485,7 +485,7 @@ abstract class AbstractTaskCommand extends Command
 
         foreach ($messages as [$message, $target]) {
             $name = self::shortClassName(Envelope::wrap($message)->getMessage()::class);
-            $stamps = $sync ? [new ReceivedStamp(MessageTransport::of(Envelope::wrap($message)->getMessage(), $this->getProviderKey()))] : [];
+            $stamps = $sync ? [new ReceivedStamp($this->getTransportName(Envelope::wrap($message)->getMessage()))] : [];
 
             try {
                 $envelope = $this->getMessageBus()->dispatch($message, $stamps);
@@ -523,6 +523,24 @@ abstract class AbstractTaskCommand extends Command
         $io->success(\sprintf('%d message(s) %s.', \count($messages), $sync ? 'handled' : 'dispatched'));
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Transport of the message per #[AsMessage], so that a handler bound to it would still match in --sync mode.
+     */
+    private function getTransportName(object $message): string
+    {
+        foreach (new \ReflectionClass($message)->getAttributes(AsMessage::class) as $attribute) {
+            $transport = $attribute->newInstance()->transport;
+            if (\is_string($transport)) {
+                return $transport;
+            }
+            if (\is_array($transport) && $transport !== []) {
+                return (string) reset($transport);
+            }
+        }
+
+        return $this->getProviderKey();
     }
 
     /**

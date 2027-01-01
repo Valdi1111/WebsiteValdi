@@ -9,7 +9,7 @@ use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Service\Code\ManualCodeNotifier;
 use App\GamesBundle\Service\Code\RedeemCodeNotifier;
 use App\GryphlineBundle\Message\Batch\CodeRedeemBatchMessage as GryphlineCodeRedeemBatchMessage;
-use App\GryphlineBundle\MessageHandler\Batch\CodeRedeemBatchHandler as GryphlineCodeRedeemBatchHandler;
+use App\GryphlineBundle\Service\Code\RedemptionMemory;
 use App\PerfectworldBundle\Entity\PerfectworldAccount;
 use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
 use App\PerfectworldBundle\Message\Batch\CodeRedeemBatchMessage as PerfectworldCodeRedeemBatchMessage;
@@ -26,7 +26,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
  * The "code_redeem" task of Neverness to Everness with the handler, the game service and the pool of the container, and
- * the schedule and the pool of Gryphline (its task is in CodeRedeemBatchHandlerTest). The rules shared with Wuthering
+ * the schedule and the pool of Gryphline (its task is in CodeRedeemHandlersTest of GryphlineBundle). The rules shared with Wuthering
  * Waves are in CodeRedeemHandlersTest and ManualCodeNotifierTest.
  */
 class CodeNotificationTasksTest extends KernelTestCase
@@ -86,16 +86,16 @@ class CodeNotificationTasksTest extends KernelTestCase
      */
     public static function providers(): iterable
     {
-        yield 'Gryphline' => ['gryphline', GryphlineCodeRedeemBatchHandler::class, GryphlineCodeRedeemBatchMessage::class];
+        yield 'Gryphline' => ['gryphline', RedemptionMemory::class, GryphlineCodeRedeemBatchMessage::class];
         yield 'Perfect World' => ['perfectworld', PerfectworldCodeRedeemBatchHandler::class, PerfectworldCodeRedeemBatchMessage::class];
     }
 
     /**
-     * @param class-string $handler
+     * @param class-string $memory service that holds the pool
      * @param class-string $message
      */
     #[DataProvider('providers')]
-    public function testTheTaskIsScheduledAndRemembersTheCodesForever(string $provider, string $handler, string $message): void
+    public function testTheTaskIsScheduledAndRemembersTheCodesForever(string $provider, string $memory, string $message): void
     {
         $task = static::getContainer()->getParameter($provider . '.tasks')['code_redeem'];
         self::assertTrue($task['enabled']);
@@ -103,7 +103,7 @@ class CodeNotificationTasksTest extends KernelTestCase
         self::assertSame('*/15 * * * *', $task['cron']);
 
         $pool = static::getContainer()->get($provider . '.code_notifications.cache');
-        self::assertSame($pool, new \ReflectionProperty($handler, 'cache')->getValue(static::getContainer()->get($handler)));
+        self::assertSame($pool, new \ReflectionProperty($memory, 'cache')->getValue(static::getContainer()->get($memory)));
         // A code can stay active for years: an expiry would notify it again
         $adapter = $pool instanceof TraceableAdapter ? $pool->getPool() : $pool;
         self::assertSame(0, new \ReflectionProperty(AbstractAdapter::class, 'defaultLifetime')->getValue($adapter));

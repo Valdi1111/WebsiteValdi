@@ -2,7 +2,6 @@
 
 namespace App\GamesBundle\Scheduler;
 
-use App\GamesBundle\Messenger\MessageTransport;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\Messenger\Message\RedispatchMessage;
 use Symfony\Component\Scheduler\RecurringMessage;
@@ -11,8 +10,7 @@ use Symfony\Component\Scheduler\ScheduleProviderInterface;
 
 /**
  * Builds a provider schedule from its `<provider>.tasks` and `<provider>.timezones` parameters
- * (see GameTasksConfiguration). Messages are redispatched to the transport of their #[AsMessage], the one named after the
- * provider when they have none.
+ * (see GameTasksConfiguration). Messages are redispatched to the transport named after the provider.
  *
  * Subclasses only declare #[AsSchedule('<provider>')] and the provider key.
  */
@@ -46,22 +44,20 @@ abstract class AbstractTaskScheduleProvider implements ScheduleProviderInterface
             if ($taskConfig['regional'] ?? false) {
                 // Regional task: one cron for each timezone target
                 foreach ($timezones as $regionKey => $timeZoneString) {
-                    $message = new $messageClass($regionKey);
                     $schedule->add(
                         RecurringMessage::cron(
                             $cronExpression,
-                            new RedispatchMessage($message, MessageTransport::of($message, $providerKey)),
+                            new RedispatchMessage(new $messageClass($regionKey), $providerKey),
                             new \DateTimeZone($timeZoneString)
                         )
                     );
                 }
             } else {
                 // Global task: single cron
-                $message = new $messageClass();
                 $schedule->add(
                     RecurringMessage::cron(
                         $cronExpression,
-                        new RedispatchMessage($message, MessageTransport::of($message, $providerKey))
+                        new RedispatchMessage(new $messageClass(), $providerKey)
                     )
                 );
             }

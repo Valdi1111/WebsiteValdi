@@ -96,7 +96,7 @@ Two scheduled tasks handle daily check-in for *Arknights: Endfield* (`/web/v1/ga
 
 ### 3.1 Redeem codes
 
-The `code_redeem` task (every 15 minutes) reads the active codes of `https://api.ennead.cc/codes/endfield` (`RedeemCodeNotifier` of the GamesBundle) and redeems the new ones for the active profiles with `codeRedeem` on (default on).
+The `code_redeem` task (every 15 minutes) reads the active codes of `https://api.ennead.cc/codes/endfield` (`RedeemCodeNotifier` of the GamesBundle). Each active profile with `codeRedeem` on (default on) that has new codes gets a `CodeRedeemProfileMessage` on the `gryphline_redeem` transport, where `CodeRedeemProfileHandler` redeems them.
 
 **Call**: `POST https://game-hub.gryphline.com/giftcode/api/redeem {channelId, code, confirm, platform, serverId, token}`, the one of the redemption page of the game. The token is the `u8_token` of the pulls sync (§ 5.1). Every answer seen was HTTP 200 with `{code, msg, data}`, and `GiftCodeOutcome` decides what to do:
 
@@ -107,10 +107,10 @@ The `code_redeem` task (every 15 minutes) reads the active codes of `https://api
 | By hand | `11002` needs a confirmation, `11008`, `11009` and `11011` for another channel or platform (the site always declares Windows and channel 6), `12001` character not verified, `12003` and `12004` requirements not met, every answer that is not in this table | Remembers the code and notifies it with the reason and where to redeem it in game |
 | Later | `11006` not started, `12002` and `13005` busy, `15001` too many attempts | Tries again at the next run. After `15001` no other code of the profile is sent |
 
-- **Once per code and per profile**: `processed_{profile}_{code}` in `gryphline.code_notifications.cache`, which never expires. Clearing the pool sends every active code to Gryphline again, which answers "already used".
+- **Once per code and per profile** (`RedemptionMemory`): `processed_{profile}_{code}` in `gryphline.code_notifications.cache`, which never expires. Clearing the pool sends every active code to Gryphline again, which answers "already used".
 - **Left to the player**: a code "by hand" is remembered only after its message has left. For a player that no notification can reach it is remembered for a day, then sent again.
 - **Lost login**: the new codes are notified once per profile to redeem by hand (`ManualCodeNotifier`). They are not remembered as processed, so the site redeems them when the session works again. An account with `token_refresh_failed` is not sent to Gryphline, and a login refused here is not asked again for a day, unless the player logs in again. Without this pause, a renewal of the SKPort session that still works would clear the flag, and the player would get "Session Expired" and "Session Restored" all day.
-- **Pace**: two seconds after each code, ten codes per profile and run. The limit of Gryphline is not known. The task has a queue of its own, `gryphline_redeem`, read by the `games-redeem` worker: the other tasks do not wait for these pauses.
+- **Pace**: two seconds after each code, ten codes per message, and one message per profile in the queue (`pending_{profile}`, 30 minutes at most). The limit of Gryphline is not known. The `games-redeem` worker reads the queue, so the other tasks do not wait for these pauses.
 - **On request**: the chat command `/redeem` (`GryphlineCodeRedeemer`) sends a code also when it is remembered, and answers with the message of Gryphline.
 - **Batch only**: `gryphline:task code_redeem` takes no `--profile-id`.
 - **Measured on 2027-01-01**: an invented code answered `11003`, an expired one `11004`, used ones `11005`, and a false token `12001`. A successful redemption was not seen: the test account had no active code left to redeem.

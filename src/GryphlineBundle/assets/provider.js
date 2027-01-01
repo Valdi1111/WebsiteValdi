@@ -1,7 +1,7 @@
 import AddAccountDrawer from "@GryphlineBundle/components/account/AddAccountDrawer";
 import ProfileSettingsSections from "@GryphlineBundle/components/game-profile/ProfileSettingsSections";
 import TokenSessionTags, { getTokenReloginState } from "@GamesBundle/components/account/TokenSessionTags";
-import { AppstoreOutlined } from "@ant-design/icons";
+import favicon from "@GryphlineBundle/images/gryphline-favicon.ico";
 import React from "react";
 
 /**
@@ -10,7 +10,7 @@ import React from "react";
 export default {
     key: "gryphline",
     label: "Gryphline",
-    icon: <AppstoreOutlined/>,
+    icon: <img src={favicon} alt="" width={16} height={16}/>,
     AddAccountDrawer,
     AccountStatusTags: TokenSessionTags,
     getReloginState: getTokenReloginState,

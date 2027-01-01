@@ -3,7 +3,8 @@ import AddAccountDrawer from "@ElementagamesBundle/components/account/AddAccount
 import RedemptionHistory from "@ElementagamesBundle/components/codes/RedemptionHistory";
 import PowershellPullImportDrawer from "@ElementagamesBundle/components/game-profile/PowershellPullImportDrawer";
 import CodesPage from "@GamesBundle/components/codes/CodesPage";
-import { CrownOutlined, GiftOutlined, WindowsOutlined } from "@ant-design/icons";
+import { GiftOutlined, WindowsOutlined } from "@ant-design/icons";
+import favicon from "@ElementagamesBundle/images/elementagames-favicon.ico";
 import React from "react";
 
 /**
@@ -19,7 +20,8 @@ import React from "react";
 export default {
     key: "elementagames",
     label: "Elementa Games",
-    icon: <CrownOutlined/>,
+    // The logo is black on transparent: without the white tile the dark theme hides it
+    icon: <img src={favicon} alt="" width={16} height={16} style={{ padding: 1, borderRadius: 3, background: "white" }}/>,
     AddAccountDrawer,
     AccountStatusTags,
     getReloginState,

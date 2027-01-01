@@ -5,7 +5,8 @@ import PowershellPullImportDrawer from "@HoyoverseBundle/components/game-profile
 import SRankHistoryImportDrawer from "@HoyoverseBundle/components/game-profile/SRankHistoryImportDrawer";
 import ProfileSettingsSections from "@HoyoverseBundle/components/game-profile/ProfileSettingsSections";
 import CodesPage from "@GamesBundle/components/codes/CodesPage";
-import { GiftOutlined, HistoryOutlined, UserSwitchOutlined, WindowsOutlined } from "@ant-design/icons";
+import { GiftOutlined, HistoryOutlined, WindowsOutlined } from "@ant-design/icons";
+import favicon from "@HoyoverseBundle/images/hoyoverse-favicon.ico";
 import React from "react";
 
 /**
@@ -14,7 +15,7 @@ import React from "react";
 export default {
     key: "hoyoverse",
     label: "HoYoverse",
-    icon: <UserSwitchOutlined/>,
+    icon: <img src={favicon} alt="" width={16} height={16}/>,
     AddAccountDrawer,
     AccountStatusTags,
     getReloginState,

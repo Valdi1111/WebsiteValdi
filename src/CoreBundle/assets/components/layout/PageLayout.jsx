@@ -32,7 +32,8 @@ const MOBILE_MENU_THEME = { components: { Menu: { itemPaddingInline: 10, iconMar
  * of the user, and the page below it. Inside an ActivityProvider the header also has the operations of the site, for its
  * admins.
  *
- * @param {Object[]} [navbarItems] items of the horizontal menu, each with the `pathname_regex` of its pages
+ * @param {Object[]} [navbarItems] items of the horizontal menu, each with the `pathname_regex` of its pages. An item with
+ *        `children` is a submenu, where the children have the `pathname_regex`
  * @param {React.ReactNode} [navbarExtra] shown in the header between the navbar and the avatar (a selector)
  * @param {Object[]} [dropdownItems] items added to the avatar menu
  * @param {React.ReactNode} [childrenPre]
@@ -47,9 +48,13 @@ export default function PageLayout({ navbarItems = [], navbarExtra = null, dropd
     const [theme, setTheme] = useThemes();
     const { user } = useCurrentUser();
     const [releaseNotesOpen, setReleaseNotesOpen] = React.useState(false);
+    // With a tap, the hover trigger would open the menu again after an item closed it, over what the item opened. The
+    // pointer decides, not the width: tablets and phones on their side are wide
+    const menuTrigger = window.matchMedia('(hover: none)').matches ? 'click' : 'hover';
 
     const navbarSelectedKeys = React.useMemo(
         () => navbarItems
+            .flatMap(item => item.children ?? [item])
             .filter(item => item.pathname_regex.test(location.pathname))
             .map(item => item.key.toString()),
         [location, navbarItems]
@@ -78,6 +83,7 @@ export default function PageLayout({ navbarItems = [], navbarExtra = null, dropd
             <ConfigProvider theme={isMobile ? MOBILE_MENU_THEME : undefined}>
                 <Menu
                     mode="horizontal"
+                    triggerSubMenuAction={menuTrigger}
                     selectedKeys={navbarSelectedKeys}
                     style={{ flex: 1, minWidth: 0 }}
                     items={navbarItems}
@@ -87,9 +93,7 @@ export default function PageLayout({ navbarItems = [], navbarExtra = null, dropd
             <ActivityButton/>
             <Dropdown
                 arrow
-                // With a tap, the hover trigger would open the menu again after an item closed it, over what the item
-                // opened. The pointer decides, not the width: tablets and phones on their side are wide
-                trigger={[window.matchMedia('(hover: none)').matches ? 'click' : 'hover']}
+                trigger={[menuTrigger]}
                 menu={{
                     items: [
                         // Who is logged in, once /api/me answered

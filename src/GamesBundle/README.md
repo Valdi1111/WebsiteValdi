@@ -110,7 +110,7 @@ Identifiers and device ids (`account_uid`, `pw_uid`, `device_id`, `ndid`, `udid`
 
 - `app.js` — Encore entry `games`; reads the granted provider keys from `#root[data-providers]`.
 - `providers.js` — composition root: the **only** module importing the provider bundles. Shared components read the current provider through `useGameProvider()`.
-- `components/App.jsx` — layout route (`MainLayout`: "Dashboard", "Timeline", then one tab per provider), `/` is the dashboard, `/timeline` the timeline, SPA 404 pages.
+- `components/App.jsx` — layout route (`MainLayout`: "Dashboard", "Timeline", then one tab per provider; below 1200 px the providers, when there are two or more, are the submenu of one "Games" tab), `/` is the dashboard, `/timeline` the timeline, SPA 404 pages.
 - `components/settings/NotificationSettingsDrawer.jsx`: the "Notifications" drawer, opened from the avatar menu (`MainLayout`).
 - `components/dashboard/*` — the dashboard, one card per active profile (see [§2.1](#21-dashboard)).
 - `components/timeline/*`: the events and the banners of the games (see [§2.2](#22-timeline)).
@@ -123,7 +123,7 @@ Identifiers and device ids (`account_uid`, `pw_uid`, `device_id`, `ndid`, `udid`
 export default {
     key: "hoyoverse",                    // route segment, API prefix (/api/hoyoverse) and backend config key
     label: "HoYoverse",                  // tab and page titles
-    icon: <UserSwitchOutlined/>,
+    icon: <img src={favicon} alt="" width={16} height={16}/>, // tab icon: assets/images/<key>-favicon.ico of the bundle, legible in both themes
     AddAccountDrawer,                     // provider login/import drawer (uses useLoginWizard and its steps)
     AccountStatusTags,                   // credential status badges in AccountCard
     getReloginState: (account) => ({ highlight, danger }),

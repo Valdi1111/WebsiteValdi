@@ -1,7 +1,6 @@
 import { operationsTopic } from "@CoreBundle/components/activity/activities";
 import ActivityProvider from "@CoreBundle/components/activity/ActivityProvider";
 import LiveProvider from "@CoreBundle/components/live/LiveProvider";
-import VideoPlayer from "@CoreBundle/components/VideoPlayer";
 import SpinComponent from "@CoreBundle/components/SpinComponent";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import DashboardPage from "@AnimeBundle/components/dashboard/DashboardPage";
@@ -46,8 +45,7 @@ function AnimeAdminOnly({ children }) {
  *
  * - LiveProvider is the one Mercure connection of the app: the downloads for everyone, and for the admins also the
  *   failures and the operations of the worker. DownloadsLiveProvider and ActivityProvider listen to it.
- * - ActivityProvider (the operations that the header shows to the admins) is around the pages with the menu only: the
- *   video player has no header.
+ * - ActivityProvider (the operations that the header shows to the admins) is around the pages with the menu.
  * - DownloadsLiveProvider (the Mercure updates of the downloads: running counter of the menu, live progress, silent
  *   reloads, failures) is ABOVE DetailDrawerProvider: the detail drawer is rendered next to the routes inside
  *   DetailDrawerProvider, so the download detail in it reads the live state too.
@@ -101,9 +99,6 @@ export default function App({ libraries }) {
                                             <NotFoundComponent redirectPath="/" redirectText="Back Home"/>
                                         }/>
                                     </Route>
-                                    <Route path="/videos" element={
-                                        <VideoPlayer apiUrl={api.fmUrl()}/>
-                                    }/>
                                 </Routes>
                             </DetailDrawerProvider>
                         </DownloadsLiveProvider>

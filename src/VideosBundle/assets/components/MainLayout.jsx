@@ -8,8 +8,7 @@ import { Link } from "react-router";
 import React from "react";
 
 /**
- * The header, with the files that the worker copies for the admins: the other users open no connection. The player page is
- * outside of this layout.
+ * The header, with the files that the worker copies for the admins: the other users open no connection.
  */
 export default function MainLayout({ children }) {
     const isAdmin = useIsVideosAdmin();

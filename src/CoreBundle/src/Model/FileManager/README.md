@@ -222,7 +222,7 @@ A video resumes from where the user left it, on any device. An audio does the sa
 - **Resuming** (`playback/useResume.jsx`): a video left halfway shows "Resume from 12:34" at the top of the player (an audio shows it below). The play button of the player starts from the beginning. The offer stays, and nothing is saved, until the user takes it, plays past that point, or plays for a minute without taking it: a video started from the beginning by mistake does not lose its place.
 - **Watched**: from 95% of the duration on. It offers nothing and starts from the beginning. Only the page knows this limit: the server keeps the seconds.
 - **Marks** in the files table (`playback/PlaybackMark.jsx` of the file manager): a circle filled as far as the video was played, or a check when it was watched, with the words in the tooltip. A phone has no tooltip: a tap on the mark would leave it open over the preview. They come with `/positions` each time a folder with videos or audios is loaded, and change while a video plays without rendering the table again (`usePositions.js`).
-- **Where**: the preview of the file manager, and the player page of Anime and Videos (`/videos?id=<path>`, `VideoPlayer.jsx`). A file opened in another tab uses the player of the browser, which saves nothing.
+- **Where**: the preview of the file manager. A file opened in another tab uses the player of the browser, which saves nothing.
 
 ### Recent files
 

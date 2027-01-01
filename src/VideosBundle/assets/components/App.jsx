@@ -1,5 +1,4 @@
 import FileManager from "@CoreBundle/components/file-manager/FileManager";
-import VideoPlayer from "@CoreBundle/components/VideoPlayer";
 import MainLayout from "@VideosBundle/components/MainLayout";
 import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
 import BackendApiContext from "@VideosBundle/components/BackendApiContext";
@@ -24,9 +23,6 @@ export default function App() {
                     <MainLayout>
                         <FileManager apiUrl={api.fmUrl()} address="/files" readOnly={!isVideosAdmin}/>
                     </MainLayout>
-                }/>
-                <Route path="/videos" element={
-                    <VideoPlayer apiUrl={api.fmUrl()}/>
                 }/>
                 <Route path="*" element={
                     <MainLayout>

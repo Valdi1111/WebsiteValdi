@@ -110,7 +110,7 @@ class VideosSiteTest extends WebTestCase
     public function testTheUsersOfTheSiteOpenItsPagesAndItsApi(string $role): void
     {
         $client = $this->client($role);
-        foreach (['/', '/files/Trips', '/videos?id=' . rawurlencode(self::VIDEO), '/api/files/files?id=/', '/api/files/info'] as $path) {
+        foreach (['/', '/files/Trips', '/api/files/files?id=/', '/api/files/info'] as $path) {
             $client->request('GET', self::url('videos.domain_name', $path));
             self::assertResponseIsSuccessful($path);
         }
@@ -130,7 +130,7 @@ class VideosSiteTest extends WebTestCase
     public function testTheOthersOpenNothing(?string $role, int $apiStatus): void
     {
         $client = $this->client($role);
-        foreach (['/', '/files/Trips', '/videos?id=' . rawurlencode(self::VIDEO)] as $page) {
+        foreach (['/', '/files/Trips'] as $page) {
             $client->request('GET', self::url('videos.domain_name', $page));
             self::assertResponseRedirects(message: $page);
             self::assertStringEndsWith('/login', (string) $client->getResponse()->headers->get('Location'), $page);

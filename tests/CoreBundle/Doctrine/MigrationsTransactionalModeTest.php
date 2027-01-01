@@ -64,6 +64,34 @@ class MigrationsTransactionalModeTest extends TestCase
     }
 
     /**
+     * "make:migration" run on an empty database writes a migration that creates every table again. It fails on a server
+     * that has them, and the deploy stops with the workers off.
+     */
+    public function testNoMigrationCreatesATableThatIsThere(): void
+    {
+        $tables = [];
+        foreach (self::migrationProvider() as $name => [$file]) {
+            $executed = [];
+            $migration = $this->instantiate($file, $executed);
+            $migration->up(new Schema());
+
+            foreach ([...$executed, ...array_map(static fn ($query): string => $query->getStatement(), $migration->getSql())] as $sql) {
+                if (preg_match('/^\s*CREATE TABLE (?!IF NOT EXISTS)`?(\w+)/i', $sql, $matches)) {
+                    $this->assertArrayNotHasKey($matches[1], $tables, sprintf('%s creates the table "%s", which %s has created.', $name, $matches[1], $tables[$matches[1]] ?? ''));
+                    $tables[$matches[1]] = $name;
+                } elseif (preg_match('/^\s*DROP TABLE (?:IF EXISTS )?`?(\w+)/i', $sql, $matches)) {
+                    unset($tables[$matches[1]]);
+                } elseif (preg_match('/^\s*(?:RENAME TABLE|ALTER TABLE) `?(\w+)`? (?:TO|RENAME TO|RENAME) `?(\w+)`?\s*$/i', $sql, $matches)) {
+                    $tables[$matches[2]] = $tables[$matches[1]] ?? $name;
+                    unset($tables[$matches[1]]);
+                }
+            }
+        }
+
+        $this->assertNotEmpty($tables);
+    }
+
+    /**
      * @param list<string> $executed receives the statements the migration runs directly on the connection
      */
     private function instantiate(string $file, array &$executed): AbstractMigration

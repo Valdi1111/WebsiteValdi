@@ -39,7 +39,7 @@ class ScheduledRunRecorderTest extends KernelTestCase
     {
         self::mockTime(new \DateTimeImmutable('2026-12-26 13:59:59', new \DateTimeZone('Europe/Rome')));
         static::getContainer()->get('core.scheduled_runs.cache')->clear();
-        self::useSerializedQueue('library_async');
+        self::useSerializedQueue('operations_async');
         self::useSerializedQueue('gryphline');
     }
 
@@ -180,7 +180,7 @@ class ScheduledRunRecorderTest extends KernelTestCase
         $detail = 'anime:check-new-episodes';
         self::runNow(self::task(RunCommandMessage::class, $detail));
 
-        self::consumeQueuedMessages('library_async');
+        self::consumeQueuedMessages('operations_async');
 
         $this->assertSame('succeeded', self::task(RunCommandMessage::class, $detail)->lastRun?->status);
     }

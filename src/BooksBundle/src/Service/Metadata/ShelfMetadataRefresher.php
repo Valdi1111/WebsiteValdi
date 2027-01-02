@@ -26,7 +26,7 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
  * It is not a part of "Refresh metadata" of the books (MetadataRefresher): when RanobeDB or MangaBaka cannot be reached
  * the rest of the shelves is dropped, and the books must not be.
  *
- * The library_async worker has other tasks: a run stops after a minute, and queues the next one.
+ * The operations_async worker has other tasks: a run stops after a minute, and queues the next one.
  *
  * @phpstan-import-type Item from ShelfMetadataProgress
  */

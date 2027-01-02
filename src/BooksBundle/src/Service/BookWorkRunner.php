@@ -18,7 +18,7 @@ use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
  * Queues and does the operations that read a list of books from their files (MetadataRefresher, BookAdder), one book
  * after the other. An error on one book does not stop the others.
  *
- * The library_async worker has other tasks: a run stops after a minute, and queues the next one.
+ * The operations_async worker has other tasks: a run stops after a minute, and queues the next one.
  *
  * @phpstan-import-type Work from BookWorkProgress
  */
@@ -195,6 +195,6 @@ class BookWorkRunner
     public function queue(BookWorkProgress $progress): void
     {
         // Not tried again by the queue: a run that failed is in the panel, and the page starts a new one
-        $this->bus->dispatch(new RunCommandMessage($progress->command(), throwOnFailure: false), [new TransportNamesStamp('library_async')]);
+        $this->bus->dispatch(new RunCommandMessage($progress->command(), throwOnFailure: false), [new TransportNamesStamp('operations_async')]);
     }
 }

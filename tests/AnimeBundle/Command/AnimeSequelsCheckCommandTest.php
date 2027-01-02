@@ -141,7 +141,7 @@ class AnimeSequelsCheckCommandTest extends TestCase
 
         self::assertCount(1, $tasks);
         self::assertSame('0 1 * * *', $tasks[0]->newInstance()->expression);
-        self::assertSame('library_async', $tasks[0]->newInstance()->transports);
+        self::assertSame('operations_async', $tasks[0]->newInstance()->transports);
     }
 
     private static function recorded(string $name): MockResponse

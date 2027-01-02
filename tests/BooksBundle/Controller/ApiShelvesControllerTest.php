@@ -67,7 +67,7 @@ use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
  *   ApiShelvesPreviewTest the route over HTTP);
  * - edit: 409 when another shelf has the name, its own name is fine, a new one is locked; a new RanobeDB series is read at once, 422 when it
  *   does not exist, 502 for an error of RanobeDB, nothing saved then; an automatic match goes with the old series;
- * - check releases: books:releases:check queued on library_async, once while it waits or runs;
+ * - check releases: books:releases:check queued on operations_async, once while it waits or runs;
  * - a sub-folder: its series and its sources, 404 for a folder without books, 422 and 502 as above;
  * - books: {shelf, groups, books_count} grouped by BookFolderGrouper, or a plain list without `withSubShelves` (the
  *   Mercure cookie is set by the page, see the CoreBundle Mercure README);
@@ -676,7 +676,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame(self::decode($first), self::decode($second), 'The one already waiting');
         $this->assertCount(1, $sent);
         $this->assertEquals(new RunCommandMessage('books:releases:check --library=3', throwOnFailure: false), $sent[0]->getMessage());
-        $this->assertSame(['library_async'], $sent[0]->last(TransportNamesStamp::class)?->getTransportNames());
+        $this->assertSame(['operations_async'], $sent[0]->last(TransportNamesStamp::class)?->getTransportNames());
     }
 
     public function testTheNewAndUpcomingVolumesOfAShelf(): void

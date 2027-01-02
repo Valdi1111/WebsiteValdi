@@ -13,7 +13,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Runs CoverWarmup, for a minute at most: the library_async worker does it, and by hand it says how far the covers are.
+ * Runs CoverWarmup, for a minute at most: the operations_async worker does it, and by hand it says how far the covers are.
  *
  * With an option it generates the cached cover images (LiipImagine) of every book whose metadata declare a cover, or of
  * one book, until the end and out of the panel. Images already cached are left alone unless --force. The images are

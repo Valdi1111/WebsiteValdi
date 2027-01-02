@@ -81,7 +81,7 @@ class MangaScanCommandTest extends TestCase
         $tasks = new \ReflectionClass(MangaScanCommand::class)->getAttributes(AsCronTask::class);
 
         $this->assertCount(1, $tasks);
-        $this->assertSame(['0 5 * * *', 'library_async'], [$tasks[0]->newInstance()->expression, $tasks[0]->newInstance()->transports]);
+        $this->assertSame(['0 5 * * *', 'operations_async'], [$tasks[0]->newInstance()->expression, $tasks[0]->newInstance()->transports]);
     }
 
     /**

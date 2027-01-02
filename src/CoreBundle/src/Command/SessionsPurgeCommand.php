@@ -22,7 +22,7 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
  * Deletes the expired remember-me logins too: Symfony deletes one only at a logout, or when its cookie is refused. One
  * query is enough there, because no request keeps these rows locked.
  */
-#[AsCronTask('30 3 * * *', transports: 'library_async')]
+#[AsCronTask('30 3 * * *', transports: 'operations_async')]
 #[AsCommand(name: 'core:sessions:purge', description: 'Delete the expired sessions and remember-me logins from the database')]
 class SessionsPurgeCommand extends Command
 {

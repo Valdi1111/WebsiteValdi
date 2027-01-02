@@ -17,7 +17,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * Makes the images of the items of a game that are not there yet: the icon of the lists and the artwork opened with a
  * click. Every update of a catalog starts it, and the pages show no image before it (PullItemIconUrlBuilder).
  *
- * The library_async worker has other tasks: a run stops after a minute, and queues the next one.
+ * The operations_async worker has other tasks: a run stops after a minute, and queues the next one.
  */
 class PullImageWarmup
 {

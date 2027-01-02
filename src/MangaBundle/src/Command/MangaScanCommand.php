@@ -17,7 +17,7 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
  * in the site runs it for one library, and so does a library that was just added. Then the new series are matched with
  * the ones of MangaBaka, and the covers are made.
  */
-#[AsCronTask('0 5 * * *', transports: 'library_async')]
+#[AsCronTask('0 5 * * *', transports: 'operations_async')]
 #[AsCommand(name: 'manga:scan', description: 'Look for new, changed and deleted series, volumes and chapters in the manga libraries')]
 class MangaScanCommand extends Command
 {

@@ -10,7 +10,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Adds the files that "Add books" queued for a library (BookAdder): the library_async worker runs it.
+ * Adds the files that "Add books" queued for a library (BookAdder): the operations_async worker runs it.
  */
 #[AsCommand(name: 'books:add', description: 'Add the files that are queued for a library of books')]
 class BooksAddCommand extends Command

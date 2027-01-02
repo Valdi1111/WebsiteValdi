@@ -38,7 +38,7 @@ class ListRefreshStarterTest extends TestCase
         $refresh = $this->starter->start('anilist');
 
         self::assertSame('queued', $refresh['status']);
-        self::assertEquals([[new RunCommandMessage('anime:cache-refresh --tracker anilist', throwOnFailure: false), ['library_async']]], $this->sent);
+        self::assertEquals([[new RunCommandMessage('anime:cache-refresh --tracker anilist', throwOnFailure: false), ['operations_async']]], $this->sent);
 
         self::assertSame($refresh, $this->starter->start('anilist'), 'The one that waits');
         $running = $this->progress->of('anilist')->start();

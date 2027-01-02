@@ -17,7 +17,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * "Convert to CBZ" of the admins: the .cbr parts of a library, one after the other on the library_async worker. The row of a
+ * "Convert to CBZ" of the admins: the .cbr parts of a library, one after the other on the operations_async worker. The row of a
  * part goes on with the .cbz.
  *
  * @phpstan-import-type Conversion from ConversionProgress

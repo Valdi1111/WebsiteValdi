@@ -226,7 +226,7 @@ class ApiBooksController extends AbstractController
     }
 
     /**
-     * "Add books": queues the .epub files, which the library_async worker reads and registers, and answers the state of
+     * "Add books": queues the .epub files, which the operations_async worker reads and registers, and answers the state of
      * the operation (BookAdder). What is wrong with a file is in its errors, in the panel. Here only 400 for a path that
      * could leave the library, and 503 when the folder of the library is not there.
      */
@@ -245,7 +245,7 @@ class ApiBooksController extends AbstractController
     }
 
     /**
-     * "Refresh metadata": queues some books, a shelf or the whole library, whose metadata and cover the library_async
+     * "Refresh metadata": queues some books, a shelf or the whole library, whose metadata and cover the operations_async
      * worker reads again from the files, and answers the state of the operation (MetadataRefresher). For a shelf or the
      * whole library it also queues the metadata of the shelves (ShelfMetadataRefresher). 503 when the folder of the
      * library is not there.

@@ -19,7 +19,7 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
  * Reads the sequels of the anime that the user completed or is watching, on the main tracker, for the Dashboard: a part of
  * the list every night, because a tracker gives the relations of one anime at a time.
  */
-#[AsCronTask('0 1 * * *', transports: 'library_async')]
+#[AsCronTask('0 1 * * *', transports: 'operations_async')]
 #[AsCommand(name: 'anime:sequels:check', description: 'Read the sequels of the anime completed or being watched on the main tracker')]
 class AnimeSequelsCheckCommand extends Command
 {

@@ -21,7 +21,7 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
  * Reads the lists of the trackers again, one after the other: one that fails does not stop the next one. How each one goes
  * is in the panel of the operations (ListRefreshProgress).
  */
-#[AsCronTask('@midnight', arguments: ['--tracker' => self::MAIN_TRACKER], transports: 'library_async')]
+#[AsCronTask('@midnight', arguments: ['--tracker' => self::MAIN_TRACKER], transports: 'operations_async')]
 #[AsCommand(name: 'anime:cache-refresh', description: 'Anime tracking cache refresh')]
 class AnimeCacheRefreshCommand extends Command
 {

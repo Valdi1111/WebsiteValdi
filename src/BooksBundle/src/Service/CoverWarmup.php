@@ -17,7 +17,7 @@ use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
  * Makes the images of the covers that are not there yet, of every library: the small ones of the lists, then the large
  * ones. The pages show no cover before it, and are told when it is there.
  *
- * The library_async worker has other tasks: a run stops after a minute, and queues the next one.
+ * The operations_async worker has other tasks: a run stops after a minute, and queues the next one.
  *
  * @phpstan-import-type Covers from CoverProgress
  */
@@ -142,6 +142,6 @@ class CoverWarmup
 
     private function queue(): void
     {
-        $this->bus->dispatch(new RunCommandMessage('books:covers:warmup', throwOnFailure: false), [new TransportNamesStamp('library_async')]);
+        $this->bus->dispatch(new RunCommandMessage('books:covers:warmup', throwOnFailure: false), [new TransportNamesStamp('operations_async')]);
     }
 }

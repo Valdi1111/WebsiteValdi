@@ -184,19 +184,24 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
         self::assertSame([], array_filter($this->live, static fn(array $u) => $u[0] === AnimeTopics::DOWNLOAD_FAILURES));
     }
 
-    public function testOnlyTheLastLineOfTheProgressIsLogged(): void
+    public function testOnlyTheFirstAndTheLastLineOfTheProgressAreLogged(): void
     {
         $this->logger = new BufferingLogger();
         $download = $this->storedDownload(7, '3', EpisodeDownloadState::created);
         $this->progressLines = [
             '[download]  10.0% of ~ 350.00MiB at  2.00MiB/s ETA 02:30 (frag 8/80)',
+            '[download]  11.0% of ~ 350.00MiB at  2.00MiB/s ETA 02:28 (frag 9/80)',
             '[download] 100% of  350.00MiB in 00:02:55 at 2.00MiB/s',
         ];
 
         $this->handle($download, $download->getLastAttempt());
 
         self::assertSame(
-            ["Downloading #{$download->getId()}: 100.0% of 350.00MiB at 2.00MiB/s in 00:02:55", 'Downloaded episode successfully'],
+            [
+                "Downloading #{$download->getId()}: 10.0% of ~350.00MiB at 2.00MiB/s, ETA 02:30 (frag 8/80)",
+                "Downloading #{$download->getId()}: 100.0% of 350.00MiB at 2.00MiB/s in 00:02:55",
+                'Downloaded episode successfully',
+            ],
             array_column($this->logger->cleanLogs(), 1),
         );
     }

@@ -39,9 +39,10 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  *    attempt, then release the download lock.
  *
  * Live downloads (see the bundle README): the yt-dlp progress is published during step 3, at most once per second
- * (DownloadEventPublisher::publishProgress()), and its last line is logged. A download that gives up (no automatic
- * retry left, or refused for a file collision) is queued for the admins' notification once it is saved; the state
- * changes themselves are collected from the flushes, and everything queued is published when the guard is released.
+ * (DownloadEventPublisher::publishProgress()), and its first and last lines are logged. A download that gives up (no
+ * automatic retry left, or refused for a file collision) is queued for the admins' notification once it is saved; the
+ * state changes themselves are collected from the flushes, and everything queued is published when the guard is
+ * released.
  *
  * Not a readonly class: services using locks may become lazy.
  */
@@ -354,17 +355,20 @@ class EpisodeDownloadMessageHandler
     }
 
     /**
-     * Progress callback of a download: publishes it for the pages, and logs only the last line, which has the size and
-     * the time. Never throws: a hub or a log that fails must not stop yt-dlp.
+     * Progress callback of a download: publishes it for the pages, and logs only the first line (the download has
+     * started) and the last one (the size and the time). Never throws: a hub or a log that fails must not stop yt-dlp.
      *
      * @return callable(DownloadProgress): void
      */
     private function onProgress(int $downloadId): callable
     {
-        return function (DownloadProgress $progress) use ($downloadId): void {
+        $first = true;
+
+        return function (DownloadProgress $progress) use ($downloadId, &$first): void {
             try {
                 $this->events?->publishProgress($downloadId, $progress);
-                if ($progress->finished) {
+                if ($first || $progress->finished) {
+                    $first = false;
                     $this->logger->info("Downloading #$downloadId: " . $progress->describe(), $progress->toArray());
                 }
             } catch (\Throwable) {

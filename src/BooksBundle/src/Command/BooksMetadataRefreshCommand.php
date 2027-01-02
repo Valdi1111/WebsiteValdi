@@ -16,7 +16,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Does the refresh of the metadata that "Refresh metadata" queued for a library (MetadataRefresher): the library_async
+ * Does the refresh of the metadata that "Refresh metadata" queued for a library (MetadataRefresher): the operations_async
  * worker runs it.
  *
  * By hand, --dry-run shows what a refresh would change in the books of every library, or in one of them, and writes

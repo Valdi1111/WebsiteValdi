@@ -19,7 +19,7 @@ node|node-services|||
 messenger|core|core_chat core_async|--limit=100 --time-limit=3600|
 # The operations of the anime, the books and the manga, which can take minutes: scans, metadata, covers, conversions. Also
 # the images of the items of the games, and the nightly cleanup of the expired sessions
-messenger|library|library_async|--limit=100 --time-limit=3600|
+messenger|operations|operations_async|--limit=100 --time-limit=3600|
 # What the file managers copy and extract. One worker: a disk copies two large files slower than one after the other.
 # "messenger-download" so that a deploy does not wait for a long copy, and a stop or restart does not cut it
 messenger-download|files|files_async|--limit=100 --time-limit=3600|1

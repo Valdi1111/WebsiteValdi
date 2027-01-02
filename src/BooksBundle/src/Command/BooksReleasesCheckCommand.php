@@ -16,7 +16,7 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
  * volumes" in the shelves index runs it for one library. After it the shelves that were never looked for on MangaBaka are
  * queued (ShelfMetadataRefresher).
  */
-#[AsCronTask('30 4 * * *', transports: 'library_async')]
+#[AsCronTask('30 4 * * *', transports: 'operations_async')]
 #[AsCommand(name: 'books:releases:check', description: 'Look for new volumes of the series of the shelves')]
 class BooksReleasesCheckCommand extends Command
 {

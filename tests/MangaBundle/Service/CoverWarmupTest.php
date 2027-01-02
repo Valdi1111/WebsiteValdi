@@ -204,7 +204,7 @@ class CoverWarmupTest extends TestCase
         });
         $bus = $this->createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willReturnCallback(function (RunCommandMessage $message, array $stamps): Envelope {
-            $this->assertSame(['library_async'], $stamps[0]->getTransportNames());
+            $this->assertSame(['operations_async'], $stamps[0]->getTransportNames());
             $this->queued[] = $message->input;
 
             return new Envelope($message);

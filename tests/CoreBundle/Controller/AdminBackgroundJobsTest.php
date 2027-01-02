@@ -178,7 +178,7 @@ class AdminBackgroundJobsTest extends WebTestCase
             'running' => [['message_class' => SendEmailMessage::class, 'started_at' => '2026-12-26T11:20:00+00:00']],
         ], $response['queues'][1]);
         $queues = array_column($response['queues'], null, 'name');
-        $this->assertSame(['core_chat', 'core_async', 'library_async'], array_slice(array_keys($queues), 0, 3), 'In the order of programs.list');
+        $this->assertSame(['core_chat', 'core_async', 'operations_async'], array_slice(array_keys($queues), 0, 3), 'In the order of programs.list');
         $this->assertSame([
             'name' => 'anime_episode_download',
             'waiting' => 1,

@@ -37,12 +37,12 @@ class ApiReleasesControllerTest extends WebTestCase
         $check = $request('POST', '/api/releases/check')['check'];
         self::assertResponseStatusCodeSame(Response::HTTP_ACCEPTED);
         $this->assertSame('queued', $check['status']);
-        $queued = static::getContainer()->get('messenger.transport.library_async')->getSent();
+        $queued = static::getContainer()->get('messenger.transport.operations_async')->getSent();
         $this->assertCount(1, $queued);
         $this->assertEquals(new RunCommandMessage('manga:releases:check', throwOnFailure: false), $queued[0]->getMessage());
 
         $this->assertSame($check['id'], $request('POST', '/api/releases/check')['check']['id']);
         // The transport is emptied before each request
-        $this->assertSame([], static::getContainer()->get('messenger.transport.library_async')->getSent(), 'Only one waits');
+        $this->assertSame([], static::getContainer()->get('messenger.transport.operations_async')->getSent(), 'Only one waits');
     }
 }

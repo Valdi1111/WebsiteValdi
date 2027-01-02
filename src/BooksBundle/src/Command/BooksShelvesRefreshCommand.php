@@ -10,7 +10,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Does the refresh of the metadata of the shelves that is queued for a library (ShelfMetadataRefresher): the library_async
+ * Does the refresh of the metadata of the shelves that is queued for a library (ShelfMetadataRefresher): the operations_async
  * worker runs it.
  */
 #[AsCommand(name: 'books:shelves:refresh', description: 'Do the refresh of the metadata of the shelves that is queued for a library of books')]

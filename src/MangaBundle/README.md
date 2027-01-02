@@ -42,7 +42,7 @@ A change of `plain_number` updates at once the parts that are already there (`Pl
 
 **Roles** (`Version20261227140001`): `ROLE_USER_MANGA` reads. `ROLE_ADMIN_MANGA`, which includes it, also manages the libraries and their settings, scans, looks for new volumes, corrects the series and the parts, matches them and refreshes their metadata, deletes, ignores, relinks and converts them, and changes the files in the file manager. The server checks the role on every route, and the pages hide what a user may not do (`useIsMangaAdmin`). No other role includes them, not even `ROLE_SUPER_ADMIN`: after the migration an admin assigns `ROLE_USER_MANGA` in `/admin/users`, and a super admin assigns `ROLE_ADMIN_MANGA` there, or nobody can open the site. The steps on a server, with the sub-domain to add to an existing one, are in [`SERVER_SETUP_AND_DEPLOY.md` §2.4](../../docs/SERVER_SETUP_AND_DEPLOY.md#24-configure-envlocal) ("Manga libraries").
 
-**Permissions.** PHP-FPM and the worker of `library_async` must be able to read the folders of the libraries. To delete files and to write `.mangaignore` PHP-FPM must be able to write there too, and to convert a `.cbr` so must the worker. The worker of `files_async`, which copies and extracts the files of the file manager, must be able to write there too. Without the permission the action stops with a message, and the file stays as it was. The worker takes the folders from the database: a change of `MANGA_LIBRARY_ROOTS` needs no restart.
+**Permissions.** PHP-FPM and the worker of `operations_async` must be able to read the folders of the libraries. To delete files and to write `.mangaignore` PHP-FPM must be able to write there too, and to convert a `.cbr` so must the worker. The worker of `files_async`, which copies and extracts the files of the file manager, must be able to write there too. Without the permission the action stops with a message, and the file stays as it was. The worker takes the folders from the database: a change of `MANGA_LIBRARY_ROOTS` needs no restart.
 
 **The conversion of `.cbr` files** needs the program `unrar` on the server (`sudo apt install unrar`, from the `multiverse` repository of Ubuntu; `unrar-free` is another program, which was not tried). Without it the rest works, and "Convert to CBZ" says that it is not installed.
 
@@ -128,7 +128,7 @@ The old row is the one that stays, so its id and its address (`/parts/12`) stay 
 
 ### Converting `.cbr` files
 
-"Convert to CBZ" (`PartConverter`, `CbrConverter`) runs on the `library_async` worker, one part for each message, so the other tasks of the worker get their turn. A RAR archive is converted and not read as it is, because reading it would start a process for each page, which is slow with solid archives. The PHP extension for RAR is not in the repository that PHP 8.5 comes from (December 2026): it would have to be compiled on the server, again for each version of PHP.
+"Convert to CBZ" (`PartConverter`, `CbrConverter`) runs on the `operations_async` worker, one part for each message, so the other tasks of the worker get their turn. A RAR archive is converted and not read as it is, because reading it would start a process for each page, which is slow with solid archives. The PHP extension for RAR is not in the repository that PHP 8.5 comes from (December 2026): it would have to be compiled on the server, again for each version of PHP.
 
 1. `unrar` extracts the archive in a temporary folder, which is removed at the end. It has 10 minutes.
 2. The images go in a new `.cbz`, in natural order and without compression, with `ComicInfo.xml` if there is one. **An archive that holds anything else is not converted:** another archive, a PDF or an image the site does not read (`.bmp`, `.tif`, `.jxl`...) would be lost with the `.cbr`. The error names the first one. Only these are left out without a word: hidden files, `__MACOSX`, `Thumbs.db`, `desktop.ini`, and texts up to 64 KB (`.txt`, `.nfo`, `.url`, `.sfv`).
@@ -154,7 +154,7 @@ The paths of the series and of the parts are compared byte by byte (`utf8mb4_bin
 
 ## 3. The scan
 
-`php bin/console manga:scan [--library=ID]` (`MangaScanner`) brings the tables in line with the folder of each library, one after the other, or of one only. On the `library_async` worker it runs every night at 05:00 for every library, and for one library when an admin asks (`POST /api/libraries/{library}/scan`) or has just added it.
+`php bin/console manga:scan [--library=ID]` (`MangaScanner`) brings the tables in line with the folder of each library, one after the other, or of one only. On the `operations_async` worker it runs every night at 05:00 for every library, and for one library when an admin asks (`POST /api/libraries/{library}/scan`) or has just added it.
 
 - **Only what changed is opened.** A part with the same size and time is not read again. The size of a folder is the one of its images, and its time the last one among the folder and its images, so an image that is written over counts as a change. Of an archive only its directory is read, never the images. On the development machine 4000 parts took 9 seconds the first time and 0.3 seconds the next one.
 - **New parts** are added. **Changed parts** are read again, and what was made of them is removed (`PartCache`). **A part that changed format** goes on with its row (§2).
@@ -166,7 +166,7 @@ The paths of the series and of the parts are compared byte by byte (`utf8mb4_bin
 - **A library whose folder is not there**, or is empty when the library has series, is taken for one on a disk that is not mounted: its scan fails and marks nothing. The other libraries are scanned all the same, then the command ends with a failure.
 - **Without libraries** the command does nothing and ends well, because it runs every night on every server.
 
-After each completed scan of a library the command queues the match of its new series with the ones of MangaBaka (§7), and at the end the covers (§5). Both run on the `library_async` worker, stop after a minute and queue themselves again.
+After each completed scan of a library the command queues the match of its new series with the ones of MangaBaka (§7), and at the end the covers (§5). Both run on the `operations_async` worker, stop after a minute and queue themselves again.
 
 The state of the last scan of each library is in the cache for one day (`ScanProgress`).
 
@@ -340,7 +340,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 - **An image from outside** is checked and made again as a JPEG ([rules](../CoreBundle/src/Service/Metadata/README.md#3-covers)).
 - **The URL** changes with the image: the size and the time of the file for a first page, the version in the path for a stored cover. It may answer an error (a first page that is not an image): the page needs an image to show then.
 - **What removes them** (`PartCache`): a file that changes loses the image of its first page and keeps a stored cover (`forget()`). A part or a series that is deleted loses both (`remove()`, `removeSeries()`).
-- **When they are made:** `manga:covers:warmup` makes the first pages that are not there after each scan, and after a refresh of some parts, on the `library_async` worker. It stops after a minute and queues itself again, so the other tasks of the worker do not wait for the thousands of covers of a new library. Before it ends it looks once more, for what an admin changed meanwhile. When no cover is missing nothing is queued. `CoverProgress` keeps how far it is, for the panel (§6.5); run by hand, the command prints it. A cover that cannot be made is tried once in each round, and is in its `errors`. The first parts of every series are done first, then the second ones, and so on: the library, and the top of each page, are complete before the rest. What reads files again outside a scan starts it too (`MangaScanner::refresh()`): a relink, a restore, a conversion. The images of a stored cover are made when it is stored.
+- **When they are made:** `manga:covers:warmup` makes the first pages that are not there after each scan, and after a refresh of some parts, on the `operations_async` worker. It stops after a minute and queues itself again, so the other tasks of the worker do not wait for the thousands of covers of a new library. Before it ends it looks once more, for what an admin changed meanwhile. When no cover is missing nothing is queued. `CoverProgress` keeps how far it is, for the panel (§6.5); run by hand, the command prints it. A cover that cannot be made is tried once in each round, and is in its `errors`. The first parts of every series are done first, then the second ones, and so on: the library, and the top of each page, are complete before the rest. What reads files again outside a scan starts it too (`MangaScanner::refresh()`): a relink, a restore, a conversion. The images of a stored cover are made when it is stored.
 - **An image that is not made yet has no URL** (`cover_url` is `null`), and the page shows the title in its place until the live update (§6.5). LiipImagine would make it when the browser asks, and keep a PHP-FPM process busy: with 5 of them, the covers of one new series stopped the whole site for half a minute (production, 2026-12-28). The same is true for the large cover at the top of a series (`manga_cover`), where the thumbnail stands in until it is made.
 - **Speed:** `MangaCoverLoader` decodes a large JPEG at a smaller size: 80 to 125 ms for a cover instead of 250 to 380 ms on the development machine.
 
@@ -549,7 +549,7 @@ A series has a description, authors, artists, genres, a status, a year, a type, 
 - The locks of `kind` and `number` are in `manga_part`. The other ones, also the one of the title, are in the tables of the metadata.
 - The title follows MangaBaka only when no admin wrote it ([rule](../CoreBundle/src/Service/Metadata/README.md#2-the-row-of-a-series)).
 
-**The refresh** (`MetadataRefresher`) is `php bin/console manga:metadata:refresh <library>`, on the `library_async` worker. It does what the site and the scan have queued: the command alone does nothing.
+**The refresh** (`MetadataRefresher`) is `php bin/console manga:metadata:refresh <library>`, on the `operations_async` worker. It does what the site and the scan have queued: the command alone does nothing.
 
 | Refresh of | What it reads |
 | :--- | :--- |
@@ -572,7 +572,7 @@ A series tells which volumes came out in English after the last one it has, whic
 - **The series** is its match. Without it the check asks nothing, and lists the series in `unlinked`.
 - **The volumes** (`/v1/series/{id}/works`, 50 rows a page) are the ones of the standard edition in English. The paper and the digital volume are two rows: the first date counts. A volume without a date is left out. Most series need two requests.
 
-**The check** (`ReleaseChecker`) is `php bin/console manga:releases:check`, for the series of every library, on the `library_async` worker:
+**The check** (`ReleaseChecker`) is `php bin/console manga:releases:check`, for the series of every library, on the `operations_async` worker:
 
 - **every night** at 05:30, after the scan;
 - **by hand** with "Check new volumes" (admins).

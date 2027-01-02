@@ -6,12 +6,12 @@ This guide documents the shared **Pull Item Icon** resolution and caching pipeli
 
 ## 1. Architecture Overview
 
-Pull records stored in the database (`HoyoversePull`, `GryphlinePull`, `PerfectworldPull`, `KurogamesPull`, `ElementagamesPull`) do not persist remote CDN image URLs. The `library_async` worker makes the local images (**LiipImagine**) of every item of the catalogs after each update of a catalog, and the backend gives the URL of an image only once it is there:
+Pull records stored in the database (`HoyoversePull`, `GryphlinePull`, `PerfectworldPull`, `KurogamesPull`, `ElementagamesPull`) do not persist remote CDN image URLs. The `operations_async` worker makes the local images (**LiipImagine**) of every item of the catalogs after each update of a catalog, and the backend gives the URL of an image only once it is there:
 
 ```text
 Update of a catalog (daily task at 06:00, or the command of the game)
   └─ PullImageWarmup::start($gameBiz)
-       └─ WarmUpPullImagesMessage on the library_async worker, a minute for each message
+       └─ WarmUpPullImagesMessage on the operations_async worker, a minute for each message
             ├─ PullItemIconResolverManager::getCatalogItems($gameBiz), then the items of the stored pulls
             └─ For each item without its images, LiipImagine makes them:
                  ├─ games_pull_item_icon: PullItemIconBinaryLoader downloads the first icon URL of the resolvers that
@@ -53,7 +53,7 @@ Browser: files served directly from public/media/cache/games_pull_item_icon/ and
 | **`PullItemIconBinaryLoader`** | `src/GamesBundle/src/Service/PullItemIconBinaryLoader.php` | Data loader `games.pull_item_icon_loader`: the icon candidates (or `NotLoadableException`). |
 | **`PullItemPreviewBinaryLoader`** | `src/GamesBundle/src/Service/PullItemPreviewBinaryLoader.php` | Data loader `games.pull_item_preview_loader`: the artwork candidates, then the icon ones only when the item has no artwork. |
 | **`TrimFilterLoader`** (CoreBundle) | `src/CoreBundle/src/Service/TrimFilterLoader.php` | LiipImagine filter `trim` (option `threshold`, the opacity up to which a pixel counts as transparent, default 0.05): removes the transparent borders, including the nearly invisible haze many artworks spread over their canvas (imagick driver, images with an alpha channel only). |
-| **`PullImageWarmup`** | `src/GamesBundle/src/Service/PullImageWarmup.php` | Makes the images that are not there, of the items of the catalogs and of the stored pulls. Every update of a catalog starts it (`WarmUpPullImagesMessage`, on `library_async`). |
+| **`PullImageWarmup`** | `src/GamesBundle/src/Service/PullImageWarmup.php` | Makes the images that are not there, of the items of the catalogs and of the stored pulls. Every update of a catalog starts it (`WarmUpPullImagesMessage`, on `operations_async`). |
 | **`PullIconsWarmupCommand`** | `src/GamesBundle/src/Command/PullIconsWarmupCommand.php` | `games:pulls:warmup-icons`: the same by hand, until the end (see §6). |
 | **`PullIconResolversCommand`** | `src/GamesBundle/src/Command/PullIconResolversCommand.php` | CLI diagnostic tool (`games:pulls:icon-resolvers`) to inspect the resolved icon and artwork URLs and test CDN responses. |
 

@@ -129,7 +129,7 @@ class ApiShelvesController extends AbstractController
     }
 
     /**
-     * Queues a check for new volumes of every shelf of the library (books:releases:check, on the library_async worker) and
+     * Queues a check for new volumes of every shelf of the library (books:releases:check, on the operations_async worker) and
      * answers its state: the one already waiting or running, if any.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
@@ -140,7 +140,7 @@ class ApiShelvesController extends AbstractController
         if (!$progress->isActive()) {
             $progress->queue();
             // Not tried again by the queue: a failed check is in the panel, and the button starts a new one
-            $bus->dispatch(new RunCommandMessage("books:releases:check --library={$this->getLibrary()->getId()}", throwOnFailure: false), [new TransportNamesStamp('library_async')]);
+            $bus->dispatch(new RunCommandMessage("books:releases:check --library={$this->getLibrary()->getId()}", throwOnFailure: false), [new TransportNamesStamp('operations_async')]);
         }
 
         return $this->json($progress->get(), Response::HTTP_ACCEPTED);

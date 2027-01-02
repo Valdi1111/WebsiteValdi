@@ -7,7 +7,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 
 /**
- * Queues the refresh of the list of a tracker: the same command that runs at night, on the library_async worker.
+ * Queues the refresh of the list of a tracker: the same command that runs at night, on the operations_async worker.
  *
  * @phpstan-import-type Refresh from ListRefreshProgress
  */
@@ -34,7 +34,7 @@ class ListRefreshStarter
             return $refresh;
         }
         // Not tried again by the queue: a failed refresh is in the panel, and "Sync" starts a new one
-        $this->bus->dispatch(new RunCommandMessage("anime:cache-refresh --tracker $tracker", throwOnFailure: false), [new TransportNamesStamp('library_async')]);
+        $this->bus->dispatch(new RunCommandMessage("anime:cache-refresh --tracker $tracker", throwOnFailure: false), [new TransportNamesStamp('operations_async')]);
 
         return $refresh;
     }

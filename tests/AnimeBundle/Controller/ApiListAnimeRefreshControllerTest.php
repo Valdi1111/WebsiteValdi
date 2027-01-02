@@ -24,13 +24,13 @@ class ApiListAnimeRefreshControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(202);
         $refresh = self::jsonResponse($client)['refresh'];
         self::assertSame('queued', $refresh['status']);
-        self::assertCount(1, static::getContainer()->get('messenger.transport.library_async')->getSent());
+        self::assertCount(1, static::getContainer()->get('messenger.transport.operations_async')->getSent());
 
         $client->request('POST', self::url('anime.domain_name', '/api/anilist/list-anime/refresh'));
 
         self::assertSame($refresh, self::jsonResponse($client)['refresh']);
         // The transport is emptied before each request
-        self::assertSame([], static::getContainer()->get('messenger.transport.library_async')->getSent());
+        self::assertSame([], static::getContainer()->get('messenger.transport.operations_async')->getSent());
     }
 
     public function testOnlyAdmins(): void

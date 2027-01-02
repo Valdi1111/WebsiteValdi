@@ -19,7 +19,7 @@ use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExcep
  * Does the refresh of the metadata that is queued for a library (MetadataRefreshStarter), one series after the other. A
  * series without a match is looked for first, unless an admin removed its match.
  *
- * The library_async worker has other tasks: a run stops after a minute, and queues the next one.
+ * The operations_async worker has other tasks: a run stops after a minute, and queues the next one.
  *
  * @phpstan-import-type Refresh from MetadataRefreshProgress
  * @phpstan-import-type Work from MetadataRefreshProgress

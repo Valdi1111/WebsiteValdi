@@ -7,7 +7,7 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
 /**
  * Make the images of the items of a game that are not there yet (PullImageWarmup).
  */
-#[AsMessage('library_async')]
+#[AsMessage('operations_async')]
 final readonly class WarmUpPullImagesMessage
 {
     /**

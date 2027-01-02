@@ -43,6 +43,7 @@ use Symfony\Component\Mercure\Update;
 use App\Tests\AnimeBundle\AnimeDownloadTestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\FlockStore;
@@ -62,6 +63,7 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
     /** Live updates sent to the hub: [topic, data] */
     private array $live = [];
     private ?DownloadEventPublisher $events = null;
+    private ?BufferingLogger $logger = null;
     /** What another process does while the fake yt-dlp runs */
     private ?\Closure $meanwhile = null;
     private bool $stopsWhenCancelled = true;
@@ -180,6 +182,23 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
         self::assertCount(2, $changed, 'claimed (downloading), then completed: each when the guard was released');
         self::assertSame([$download->getId()], $changed[0][1]['ids']);
         self::assertSame([], array_filter($this->live, static fn(array $u) => $u[0] === AnimeTopics::DOWNLOAD_FAILURES));
+    }
+
+    public function testOnlyTheLastLineOfTheProgressIsLogged(): void
+    {
+        $this->logger = new BufferingLogger();
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created);
+        $this->progressLines = [
+            '[download]  10.0% of ~ 350.00MiB at  2.00MiB/s ETA 02:30 (frag 8/80)',
+            '[download] 100% of  350.00MiB in 00:02:55 at 2.00MiB/s',
+        ];
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame(
+            ["Downloading #{$download->getId()}: 100.0% of 350.00MiB at 2.00MiB/s in 00:02:55", 'Downloaded episode successfully'],
+            array_column($this->logger->cleanLogs(), 1),
+        );
     }
 
     public function testADownloadThatGivesUpIsToldToTheAdmins(): void
@@ -535,7 +554,7 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
         });
 
         $handler = new EpisodeDownloadMessageHandler(
-            logger: new NullLogger(),
+            logger: $this->logger ?? new NullLogger(),
             entityManager: $em,
             attemptRepository: $attempts,
             downloader: $downloader,

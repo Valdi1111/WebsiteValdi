@@ -102,19 +102,16 @@ class DownloadEventPublisher
     /**
      * Publish the progress of a running download, at most once per PROGRESS_INTERVAL (the last line of a download is
      * always sent). Called by the worker, outside the guard.
-     *
-     * @return bool whether it was published (the worker logs only those, so the log follows the same pace)
      */
-    public function publishProgress(int $downloadId, DownloadProgress $progress): bool
+    public function publishProgress(int $downloadId, DownloadProgress $progress): void
     {
         $now = microtime(true);
         if (!$progress->finished && $now - ($this->progressAt[$downloadId] ?? 0.0) < self::PROGRESS_INTERVAL) {
-            return false;
+            return;
         }
         $this->progressAt[$downloadId] = $now;
         if ($now < $this->progressPausedUntil) {
-            // Not published, but the worker logs it all the same
-            return true;
+            return;
         }
 
         $ok = $this->publish(AnimeTopics::DOWNLOADS, ['type' => 'progress', 'id' => $downloadId, ...$progress->toArray()]);
@@ -128,8 +125,6 @@ class DownloadEventPublisher
             $this->progressErrors = 0;
             $this->progressPausedUntil = microtime(true) + self::PAUSE_SECONDS;
         }
-
-        return true;
     }
 
     /**

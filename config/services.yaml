@@ -9,6 +9,8 @@
 parameters:
     domain_name: '%env(DOMAIN_NAME)%'
     node_services_port: '%env(int:NODE_SERVICES_PORT)%'
+    # 1 week in seconds. Read by the firewall, and by core:sessions:purge, which deletes the older logins
+    remember_me_lifetime: 604800
 
 services:
     # default configuration for services in *this* file

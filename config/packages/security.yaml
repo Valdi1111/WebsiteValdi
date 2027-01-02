@@ -58,7 +58,7 @@ security:
             access_denied_handler: App\CoreBundle\Security\AccessDeniedHandler
             remember_me:
                 secret: '%kernel.secret%' # required
-                lifetime: 604800 # 1 week in seconds
+                lifetime: '%remember_me_lifetime%'
                 # by default, the feature is enabled by checking a
                 # checkbox in the login form (see below), uncomment the
                 # following line to always enable it.

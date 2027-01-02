@@ -101,12 +101,12 @@ class DownloadEventPublisherTest extends AnimeDownloadTestCase
     {
         $publisher = $this->publisher();
 
-        self::assertTrue($publisher->publishProgress(3, new DownloadProgress(10.0, '100.00MiB')));
-        self::assertFalse($publisher->publishProgress(3, new DownloadProgress(11.0, '100.00MiB')));
-        self::assertTrue($publisher->publishProgress(4, new DownloadProgress(50.0)), 'per download');
-        self::assertTrue($publisher->publishProgress(3, new DownloadProgress(100.0, '100.00MiB', finished: true)), 'the last line always');
+        $publisher->publishProgress(3, new DownloadProgress(10.0, '100.00MiB'));
+        $publisher->publishProgress(3, new DownloadProgress(11.0, '100.00MiB'));
+        $publisher->publishProgress(4, new DownloadProgress(50.0));
+        $publisher->publishProgress(3, new DownloadProgress(100.0, '100.00MiB', finished: true));
 
-        self::assertCount(3, $this->published);
+        self::assertSame([[3, 10], [4, 50], [3, 100]], array_map(fn(int $i): array => [$this->data($i)['id'], $this->data($i)['percent']], array_keys($this->published)), 'per download, the last line always');
         self::assertEquals(['type' => 'progress', 'id' => 3, 'percent' => 10.0, 'total' => '100.00MiB', 'estimated' => false, 'downloaded' => null,
             'speed' => null, 'eta' => null, 'fragment' => null, 'fragments' => null, 'finished' => false], $this->data(0));
     }
@@ -125,7 +125,7 @@ class DownloadEventPublisherTest extends AnimeDownloadTestCase
 
         // The progress stops trying after FAILURES_BEFORE_PAUSE errors in a row
         for ($i = 1; $i <= DownloadEventPublisher::FAILURES_BEFORE_PAUSE + 2; $i++) {
-            self::assertTrue($publisher->publishProgress($i, new DownloadProgress(10.0)), 'the worker still logs it');
+            $publisher->publishProgress($i, new DownloadProgress(10.0));
         }
         self::assertCount(DownloadEventPublisher::FAILURES_BEFORE_PAUSE, $this->logger->cleanLogs());
     }

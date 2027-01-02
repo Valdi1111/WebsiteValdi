@@ -39,9 +39,10 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  *    attempt, then release the download lock.
  *
  * Live downloads (see the bundle README): the yt-dlp progress is published during step 3, at most once per second
- * (DownloadEventPublisher::publishProgress()), and logged at the same pace. A download that gives up (no automatic
- * retry left, or refused for a file collision) is queued for the admins' notification once it is saved; the state
- * changes themselves are collected from the flushes, and everything queued is published when the guard is released.
+ * (DownloadEventPublisher::publishProgress()), and its first and last lines are logged. A download that gives up (no
+ * automatic retry left, or refused for a file collision) is queued for the admins' notification once it is saved; the
+ * state changes themselves are collected from the flushes, and everything queued is published when the guard is
+ * released.
  *
  * Not a readonly class: services using locks may become lazy.
  */
@@ -123,7 +124,7 @@ class EpisodeDownloadMessageHandler
         // 3. Download, holding only the download lock
         $error = null;
         try {
-            $this->downloader->download($download, $this->progressLogger((int) $download->getId()), $outputFile, fn(): bool => $this->isCancelled($attemptId));
+            $this->downloader->download($download, $this->onProgress((int) $download->getId()), $outputFile, fn(): bool => $this->isCancelled($attemptId));
         } catch (\Throwable $e) {
             $error = $e;
         }
@@ -354,26 +355,22 @@ class EpisodeDownloadMessageHandler
     }
 
     /**
-     * Progress callback of a download: publishes it for the pages and logs it, at most once per second (the last line
-     * always). Never throws: a hub or a log that fails must not stop yt-dlp.
+     * Progress callback of a download: publishes it for the pages, and logs only the first line (the download has
+     * started) and the last one (the size and the time). Never throws: a hub or a log that fails must not stop yt-dlp.
      *
      * @return callable(DownloadProgress): void
      */
-    private function progressLogger(int $downloadId): callable
+    private function onProgress(int $downloadId): callable
     {
-        $loggedAt = 0.0;
+        $first = true;
 
-        return function (DownloadProgress $progress) use ($downloadId, &$loggedAt): void {
+        return function (DownloadProgress $progress) use ($downloadId, &$first): void {
             try {
-                if ($this->events !== null) {
-                    if (!$this->events->publishProgress($downloadId, $progress)) {
-                        return;
-                    }
-                } elseif (!$progress->finished && microtime(true) - $loggedAt < DownloadEventPublisher::PROGRESS_INTERVAL) {
-                    return;
+                $this->events?->publishProgress($downloadId, $progress);
+                if ($first || $progress->finished) {
+                    $first = false;
+                    $this->logger->info("Downloading #$downloadId: " . $progress->describe(), $progress->toArray());
                 }
-                $loggedAt = microtime(true);
-                $this->logger->info("Downloading #$downloadId: " . $progress->describe(), $progress->toArray());
             } catch (\Throwable) {
                 // The download goes on
             }

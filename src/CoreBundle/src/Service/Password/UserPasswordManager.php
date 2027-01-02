@@ -21,7 +21,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * link. The new password is hashed with the "auto" hasher (security.yaml), then the other ways to stay logged in with
  * the old one are closed and the user is told by email:
  * - sessions: nothing to do, ContextListener::hasUserChanged() logs out every session whose user has another password
- *   hash; the session of the current request stores the user with the new hash, so it stays logged in;
+ *   hash; the session of the current request stores the checksum of the new hash (User::__serialize()), so it stays
+ *   logged in;
  * - remember-me logins: RememberMeTokenRevoker;
  * - pending reset links: deleted, a link sent before the change must not work after it.
  * The API access tokens (Token) are kept on purpose: they do not depend on the password.

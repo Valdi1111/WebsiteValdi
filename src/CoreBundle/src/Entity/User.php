@@ -152,12 +152,19 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Notifia
     }
 
     /**
-     * @see UserInterface
+     * The copy of the user in the session: what the firewall needs to reload the user (id) and to tell that the email
+     * or the password has changed (ContextListener::hasUserChanged()), which accepts the CRC32C of the hash instead of
+     * the hash. The names of the roles are in the token.
+     *
+     * The unserialized copy lacks everything else, even the collection of the roles: only the firewall may read it.
      */
-    public function eraseCredentials(): void
+    public function __serialize(): array
     {
-        // If you store any temporary, sensitive data on the user, clear it here
-        // $this->plainPassword = null;
+        return [
+            'id' => $this->id,
+            'email' => $this->email,
+            'password' => hash('crc32c', $this->password),
+        ];
     }
 
     public function getDiscordUserId(): ?string

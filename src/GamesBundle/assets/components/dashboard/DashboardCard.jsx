@@ -86,9 +86,9 @@ export default function DashboardCard({ entry: { account, profile }, status, onR
                     <Text strong ellipsis>{profile.nickname || `UID ${profile.game_uid}`}</Text>
                     {profile.level ? <Tag color="blue">Lv.{profile.level}</Tag> : null}
                 </Flex>
-                <Text ellipsis style={{ display: "block" }}>{profile.game_name}</Text>
-                <Text type="secondary" ellipsis style={{ display: "block", fontSize: 12 }}>
-                    {profile.region_name || profile.region || profile.server_id}
+                <Text ellipsis style={{ display: "block" }}>
+                    {profile.game_name}
+                    <Text type="secondary" style={{ fontSize: 12 }}> · {profile.region_name || profile.region || profile.server_id}</Text>
                 </Text>
             </div>
             {hasLiveData && <Tooltip title="Refresh">

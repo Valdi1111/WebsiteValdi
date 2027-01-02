@@ -1,6 +1,7 @@
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 import { codeResult } from "@GamesBundle/components/codes/codeResult";
 import CodeText from "@GamesBundle/components/codes/CodeText";
+import { UndoOutlined } from "@ant-design/icons";
 import { Button, Card, Empty, Flex, Grid, Table, Tag, Tooltip, Typography } from "antd";
 import React from "react";
 
@@ -21,15 +22,21 @@ export default function CodeHistory({ codes, isPending, undoConfirmation }) {
         const { label, color, hint } = codeResult(code);
 
         return (
-            <Flex wrap gap={4} align="center">
+            <Flex gap={4} align="center">
                 {/* Not a Hint, which shows nothing with touch: a tap opens this one */}
                 <Tooltip title={hint}>
                     <Tag color={color}>{label}</Tag>
                 </Tooltip>
                 {code.can_undo && (
-                    <Button size="small" loading={isPending(code.code)} onClick={() => undoConfirmation(code.code)}>
-                        Undo
-                    </Button>
+                    <Tooltip title="Undo">
+                        <Button
+                            size="small"
+                            aria-label="Undo"
+                            icon={<UndoOutlined />}
+                            loading={isPending(code.code)}
+                            onClick={() => undoConfirmation(code.code)}
+                        />
+                    </Tooltip>
                 )}
             </Flex>
         );
